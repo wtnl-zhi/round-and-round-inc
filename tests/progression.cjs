@@ -21,6 +21,6 @@ const assert=require('node:assert/strict');
  assert.equal(await page.evaluate(()=>S.meta.site),'luxury');assert.equal(await page.evaluate(()=>S.meta.branch),2);assert.equal(await page.evaluate(()=>S.money),150);assert.equal(await page.evaluate(()=>S.total),0);
  await page.reload();assert.equal(await page.evaluate(()=>S.meta.site),'luxury');assert.equal(await page.evaluate(()=>S.meta.contracts.opening.enabled),true);
  // The different site and permanent fee perk affect actual receipts, not just labels.
- const receipt=await page.evaluate(()=>{S.meta.perks.fees=1;S.money=0;queue=10;admit(1);return S.money});assert(Math.abs(receipt-1.8*1.2*1.7)<1e-8);
+ const receipt=await page.evaluate(()=>{S.meta.perks.fees=1;S.money=0;queue=10;admit(1);return {money:S.money,site:S.meta.site,fee:S.fee,rebirth:S.rebirth,festivalTime,total:S.total,ended:S.ended}});assert(Math.abs(receipt.money-1.8*1.2*1.7)<1e-8,JSON.stringify(receipt));
  assert.deepEqual(errors,[]);await browser.close();console.log('PASS: migration, reopening, energy spending, persistence, records, contracts and branch selection');
 })().catch(e=>{console.error(e);process.exit(1)});

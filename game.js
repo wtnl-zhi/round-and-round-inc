@@ -354,7 +354,7 @@ function updateEvents(dt){
  }
 }
 function tick(now){
- let dt=Math.min(.05,(now-last)/1000);last=now;
+ let dt=Math.max(0,Math.min(.05,(now-last)/1000));last=Math.max(last,now);
  if(!paused){
   time+=dt;S.runSeconds+=dt;updateEvents(dt);if(space)speed=Math.min(16,speed+dt*(3+S.gear*.3)*manualMultiplier());
   let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)));speed+=(target-speed)*Math.min(1,dt*.25);

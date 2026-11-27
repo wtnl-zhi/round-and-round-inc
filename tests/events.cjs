@@ -4,6 +4,8 @@ const assert=require('node:assert/strict');
  const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
  const page=await browser.newPage({viewport:{width:1200,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');
+ const negativeFrame=await page.evaluate(()=>{paused=false;rushTime=0;festivalTime=0;let oldLast=last;tick(last-10);return {rushTime,festivalTime,oldLast,last}});
+ assert.equal(negativeFrame.rushTime,0);assert.equal(negativeFrame.festivalTime,0);assert.equal(negativeFrame.last,negativeFrame.oldLast,'out-of-order frame cannot rewind clock');
  const result=await page.evaluate(()=>{
   paused=true;S.money=0;S.total=20;S.fee=0;S.rebirth=0;S.meta.perks={};S.meta.site='main';queue=0;people=[];specialQueue=[];
   startEvent('courier');let queued=queue,spawned=spawnVisitor(),courier=people[0];
