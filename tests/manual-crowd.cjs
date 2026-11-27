@@ -1,0 +1,21 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const page=await browser.newPage({viewport:{width:1200,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ // Drive a real pointer gesture while manually stepping the animation frame.
+ await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});
+ await page.goto(process.env.GAME_URL||'http://localhost:8765');
+ await page.evaluate(()=>{queue=0;S.blade=0;speed=0;angle=0;manualPending=0;Math.random=()=>1;people=[{state:'inside',x:.5,y:.06,weight:1,phase:0,turn:0,collisions:0}]});
+ const g=await page.evaluate(()=>geo()),r=g.r*.65;
+ await page.mouse.move(g.x+r,g.y);await page.mouse.down();await page.mouse.move(g.x+Math.cos(.6)*r,g.y+Math.sin(.6)*r*.58);await page.mouse.up();
+ assert(await page.evaluate(()=>manualPending)>0,'drag queues a physical door sweep');assert.equal(await page.evaluate(()=>angle),0,'drag does not skip collision simulation');
+ await page.evaluate(()=>tick(last+16));const pushed=await page.evaluate(()=>people[0]);
+ assert(pushed.collisions>0,'manual movement hits the visitor');assert(pushed.y>.1,'visitor is displaced by the dragged blade');
+ const separated=await page.evaluate(()=>{queue=0;people=[{state:'inside',x:.35,y:.35,weight:1,phase:0,turn:0,collisions:0},{state:'inside',x:.35,y:.35,weight:1,phase:1,turn:0,collisions:0}];simulateCrowd(.016,0,0);return Math.hypot(people[0].x-people[1].x,people[0].y-people[1].y)});
+ assert(separated>.08,'overlapping visitors separate rather than occupying the same point');
+ // Crowd separation must not shove a visitor through a stationary panel.
+ const stayed=await page.evaluate(()=>{queue=0;people=[{state:'inside',x:.5,y:.06,weight:1,phase:0,turn:0,collisions:0},{state:'inside',x:.5,y:.065,weight:1,phase:1,turn:0,collisions:0}];simulateCrowd(.016,0,0);return people.every(p=>p.y>=0)});
+ assert(stayed,'neighbour contacts preserve the side of the door blade');
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: real pointer sweep, visitor displacement, crowd separation and blade barrier');
+})().catch(e=>{console.error(e);process.exit(1)});

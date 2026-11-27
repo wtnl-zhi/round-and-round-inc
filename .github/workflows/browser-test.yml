@@ -14,4 +14,5 @@ jobs:
       - run: node tests/smoke.cjs
       - run: node tests/extended.cjs
       - run: node tests/physics.cjs
+      - run: node tests/manual-crowd.cjs
       - run: node tests/progression.cjs
