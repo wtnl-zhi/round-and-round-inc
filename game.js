@@ -13,6 +13,7 @@ S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||
 
 let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, space=false, paused=false;
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], people=[], spawnCredit=0, time=0, transportClock=0;
+let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, balloons=[], balloonClock=0;
 const upgrades=[
  {id:'promotion',name:'宣传',icon:'◖',base:10,scale:1.55,desc:'增加来客'},
  {id:'gear',name:'齿轮',icon:'⚙',base:20,scale:1.65,desc:'提高转动力'},
@@ -36,6 +37,8 @@ function renderUI(){
   return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" title="${u.desc} · 等级 ${S[u.id]}" ${can?'':'disabled'} aria-label="${u.name}">${u.icon}</button><span class="num">${i+1}</span><span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
  }).join('');
  document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>buy(b.dataset.id));
+ let active=[];if(rushTime>0)active.push('客流高峰 '+Math.ceil(rushTime)+'秒');if(festivalTime>0)active.push('节庆票价 +50% '+Math.ceil(festivalTime)+'秒');
+ let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display=(S.total>0||active.length)?'none':'block';
  $('#combo').style.display=flingTimer>0?'block':'none'; $('#combo').textContent='甩飞 × '+fmt(fling);
 }
 function buy(id){
@@ -55,7 +58,7 @@ function geo(){
  return {w,h,x:w*.5,y:h*.47,r};
 }
 function pos(e){let g=geo();return {a:Math.atan2((e.clientY-g.y)/.58,e.clientX-g.x),d:Math.hypot(e.clientX-g.x,(e.clientY-g.y)/.58)}}
-canvas.onpointerdown=e=>{let p=pos(e);if(p.d<geo().r*1.3){drag=p.a;canvas.setPointerCapture(e.pointerId)}};
+canvas.onpointerdown=e=>{if(paused)return;if(popBalloonAt(e.clientX,e.clientY))return;let p=pos(e);if(p.d<geo().r*1.3){drag=p.a;canvas.setPointerCapture(e.pointerId)}};
 canvas.onpointermove=e=>{
  if(drag===null||paused)return;
  let p=pos(e),d=p.a-drag;if(d>Math.PI)d-=Math.PI*2;if(d< -Math.PI)d+=Math.PI*2;
@@ -116,7 +119,7 @@ function renderWorkshop(){
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0};
  S.money=perk('opening')*50+contract('opening')*100;S.group=contract('group');
- queue=12;speed=0;angle=0;manualPending=0;vehicles=[];people=[];spawnCredit=0;particles=[];transportClock=0;lastTotal=0;rate=0;fling=0;flingTimer=0;
+ queue=12;speed=0;angle=0;manualPending=0;vehicles=[];people=[];spawnCredit=0;particles=[];transportClock=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;balloons=[];balloonClock=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
@@ -135,11 +138,14 @@ $('#startBranch').onclick=()=>{if(!confirm('开设分店将重置本轮升级和
 
 function ellipse(x,y,rx,ry,fill,stroke,w=1){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke()}}
 function line(x1,y1,x2,y2,width=1,color='#111'){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()}
-function person(x,y,z=1,tilt=0,walk=0){
+function person(x,y,z=1,tilt=0,walk=0,special=''){
  ctx.save();ctx.translate(x,y);ctx.scale(z,z);ellipse(3,4,5,2.5,'#ddd');ctx.rotate(tilt);
  ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.lineCap='round';
  let step=Math.sin(walk)*2;line(-1,-3,-3-step,2,2);line(1,-3,3+step,2,2);line(-4,-9,-5+step,-4,1.8);line(4,-9,5-step,-4,1.8);
- ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(-4,-12,8,10,3);ctx.fill();ellipse(0,-15,4,4,'#111');ctx.restore();
+ ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(-4,-12,8,10,3);ctx.fill();ellipse(0,-15,4,4,'#111');
+ if(special==='courier'){ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.fillRect(3,-10,6,6);ctx.strokeRect(3,-10,6,6)}
+ if(special==='guide'){line(5,-18,5,-5,1.2);ctx.fillStyle='#111';ctx.fillRect(5,-18,6,4)}
+ if(special==='idol'){ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.fillText('★',-5,-22)}ctx.restore();
 }
 function wallSegment(x1,y1,x2,y2,height){
  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x2,y2+height);ctx.lineTo(x1,y1+height);ctx.closePath();ctx.fillStyle='#e9e9e9';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#111';ctx.stroke();
@@ -166,7 +172,7 @@ function draw(){
  wallSegment(0,y-x*slope,x-r*.71,y-r*.41,7);
  wallSegment(x+r*.71,y+r*.41,w,y+(w-x)*slope,7);
  // Draw actual simulated visitors approaching the entrance.
- for(let p of people)if(p.state==='approach')person(x+p.x*r,y+p.y*r*.58,Math.max(.38,r/190),0,time*7+p.phase);
+ for(let p of people)if(p.state==='approach')person(x+p.x*r,y+p.y*r*.58,Math.max(.38,r/190),0,time*7+p.phase,p.special);
  ellipse(x+5,y+13,r*1.02,r*.59,'#eee');ellipse(x,y,r,r*.58,'#fff');
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  // Door leaves rise above the ground plane and rotate with the axle.
@@ -177,7 +183,7 @@ function draw(){
   for(let j=points.length-1;j>=0;j--){let q=points[j];ctx.lineTo(x+(q.x*Math.cos(a)-q.y*Math.sin(a))*r,y+(q.x*Math.sin(a)+q.y*Math.cos(a))*r*.58-height)}
   ctx.closePath();ctx.fillStyle='#171717';ctx.fill();
  }
- for(let p of people)if(p.state==='inside')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/190),0,time*7+p.phase)
+ for(let p of people)if(p.state==='inside')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/190),0,time*7+p.phase,p.special)
  ellipse(x,y-height*.25,7,4,'#fff','#111',1.5);ctx.fillStyle='#eee';ctx.fillRect(x-5,y-height*.75,10,height*.5);line(x-5,y-height*.75,x-5,y-height*.25,1);line(x+5,y-height*.75,x+5,y-height*.25,1);ellipse(x,y-height*.75,5,3,'#fff','#111',1.2);
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
  for(let v of vehicles){
@@ -192,13 +198,17 @@ function draw(){
    ellipse(-length/2+12,12,4,4,'#111');ellipse(length/2-12,12,4,4,'#111');
   }ctx.restore();
  }
- for(let p of people)if(p.state==='exit'||p.state==='flying')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/190),p.rot||0,time*7+p.phase);
+ for(let p of people)if(p.state==='exit'||p.state==='flying')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/190),p.rot||0,time*7+p.phase,p.special);
+ for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(p.x-13,p.y-13,36,20,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='bold 11px system-ui';ctx.fillText(p.text,p.x-8,p.y+1)}ctx.globalAlpha=1;
 }
 function admit(n){n=Math.min(Math.floor(queue),n);if(n<=0)return;queue-=n;awardAdmission(n)}
-function awardAdmission(n){
+function awardAdmission(n,visitor=null){
  if(!S.ended)n=Math.min(n,Math.max(0,HUMANITY-S.total));if(n<=0)return;S.total+=n;
- let siteBonus=S.meta.site==='luxury'?1.8:S.meta.site==='airport'?1.5:1;let income=n*(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*siteBonus;S.money+=income;
+ let siteBonus=S.meta.site==='luxury'?1.8:S.meta.site==='airport'?1.5:1;
+ let income=n*(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*siteBonus*(festivalTime>0?1.5:1);
+ if(visitor?.special==='courier'&&visitor.remaining>0){let tip=Math.max(20,(1+S.fee)*10);income+=tip;say('快递准时送达！小费 +'+fmt(tip))}
+ S.money+=income;
  let g=geo();if(Math.random()<.45)particles.push({x:g.x+(Math.random()-.5)*g.r,y:g.y-g.r*.45,text:'+'+fmt(income),life:1});
  if(S.total>=HUMANITY&&!S.ended){S.ended=true;paused=true;if(!S.meta.records.some(r=>r.branch===S.meta.branch)){S.meta.points++;S.meta.records.push({branch:S.meta.branch,site:S.meta.site,seconds:S.runSeconds,upgrades:S.upgradesBought,flung:S.flungTotal})}showRecord();save();$('#endingModal').classList.add('open')}
 }
@@ -212,10 +222,11 @@ function openingAngle(p,dir){return Math.abs(normalizeAngle(Math.atan2(p.y,p.x)-
 function spawnVisitor(){
  if(queue<1||people.length>=180)return false;
  let group=Math.pow(2,Math.min(S.group,20));
- let weight=Math.min(Math.floor(queue),Math.max(1,Math.ceil(queue/80)),group);
+ let special=specialQueue.shift()||null;
+ let weight=special?1:Math.min(Math.floor(queue),Math.max(1,Math.ceil(queue/80)),group);
  queue-=weight;
  let lane=(Math.random()-.5)*.35,dist=1.5+Math.random()*.9;
- people.push({state:'approach',x:ENTRY.x*dist+ENTRY.y*lane,y:ENTRY.y*dist-ENTRY.x*lane,weight,lane,phase:Math.random()*6,turn:0,collisions:0});
+ people.push({state:'approach',x:ENTRY.x*dist+ENTRY.y*lane,y:ENTRY.y*dist-ENTRY.x*lane,weight,lane,phase:Math.random()*6,turn:0,collisions:0,special:special?.type||'',remaining:special?.remaining||0});
  return true;
 }
 function startFlying(p,omega){
@@ -228,6 +239,7 @@ function simulateCrowd(dt,startAngle,omega){
  spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2));
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
  const shape=bladePoints(),count=4+Math.min(4,Math.floor(S.blade/2));
+ for(let p of people)if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;
  let steps=Math.max(1,Math.ceil(Math.abs(omega)*dt/.045)), sub=dt/steps;
  for(let step=0;step<steps;step++){
   let a0=startAngle+omega*sub*step, a1=a0+omega*sub;
@@ -261,13 +273,13 @@ function simulateCrowd(dt,startAngle,omega){
     if(p.state!=='inside')continue;
     let radius=Math.hypot(p.x,p.y);
     let atExit=openingAngle(p,EXIT)&&p.turn>1.3;
-    if(radius>1.02&&atExit){p.state='exit';awardAdmission(p.weight);if(S.ended&&paused)return}
+    if(radius>1.02&&atExit){p.state='exit';awardAdmission(p.weight,p);if(S.ended&&paused)return}
     else if(radius>(atExit?1.02:.88)){let limit=atExit?1.02:.88;p.x*=limit/radius;p.y*=limit/radius}
    }else if(p.state==='exit'){
     p.x+=EXIT.x*sub*.9;p.y+=EXIT.y*sub*.9;if(Math.hypot(p.x,p.y)>3)p.state='done';
    }else if(p.state==='flying'){
     p.flight+=sub;p.x+=p.vx*sub;p.y+=p.vy*sub;p.vy+=1.2*sub;p.rot+=sub*8;
-    if(p.flight>1.5){queue+=p.weight;p.state='done'}
+    if(p.flight>1.5){if(p.special){p.state='approach';p.x=ENTRY.x*1.8;p.y=ENTRY.y*1.8;p.rot=0}else{queue+=p.weight;p.state='done'}}
    }
   }
  }
@@ -316,13 +328,38 @@ function resolveVisitorContacts(finalAngle){
  }
 }
 
+const eventNames=['rush','courier','guide','idol','festival'];
+function startEvent(type){
+ let scale=Math.max(1,Math.pow(1.3,Math.min(S.promotion,15)));
+ if(type==='rush'){rushTime=Math.max(rushTime,20);say('客流高峰！访客正在赶来')}
+ else if(type==='festival'){festivalTime=Math.max(festivalTime,30);queue+=Math.ceil(15*scale);say('节庆开始！入场费暂时提高')}
+ else if(type==='courier'){queue++;specialQueue.push({type:'courier',remaining:45});say('限时快递来了：及时入场可获小费')}
+ else if(type==='guide'||type==='idol'){let group=Math.ceil((type==='idol'?24:16)*scale);queue+=group+1;specialQueue.push({type,remaining:0});say(type==='idol'?'偶像与粉丝团来了！':'导游带来了访客团！')}
+}
+function popBalloon(index){
+ if(index<0||index>=balloons.length)return false;
+ balloons.splice(index,1);let bonus=Math.max(5,(1+S.fee)*5);S.money+=bonus;queue+=Math.ceil(10*Math.pow(1.3,Math.min(S.promotion,15)));rushTime=Math.max(rushTime,10);say('广告气球！访客增加 · 收入 +'+fmt(bonus));return true;
+}
+function popBalloonAt(x,y){
+ let g=geo(),i=balloons.findIndex(b=>Math.hypot(x-g.w*b.x,y-(g.h*b.y-b.t*12))<23);return popBalloon(i);
+}
+function updateEvents(dt){
+ rushTime=Math.max(0,rushTime-dt);festivalTime=Math.max(0,festivalTime-dt);
+ if(S.total>=20){eventClock+=dt;if(eventClock>=45){eventClock-=45;startEvent(eventNames[eventIndex%eventNames.length]);eventIndex++}}
+ if(S.promotion>=3){balloonClock+=dt;if(balloonClock>=40){balloonClock-=40;if(balloons.length<2)balloons.push({x:.2+Math.random()*.6,y:.35+Math.random()*.18,t:0})}}
+ for(let b of balloons)b.t+=dt;balloons=balloons.filter(b=>b.t<22);
+ let g=geo();for(let p of people)if(p.state==='flying'){
+  let px=g.x+p.x*g.r,py=g.y+p.y*g.r*.58;
+  let i=balloons.findIndex(b=>Math.hypot(px-g.w*b.x,py-(g.h*b.y-b.t*12))<20);if(i>=0)popBalloon(i);
+ }
+}
 function tick(now){
  let dt=Math.min(.05,(now-last)/1000);last=now;
  if(!paused){
-  time+=dt;S.runSeconds+=dt;if(space)speed=Math.min(16,speed+dt*(3+S.gear*.3)*manualMultiplier());
+  time+=dt;S.runSeconds+=dt;updateEvents(dt);if(space)speed=Math.min(16,speed+dt*(3+S.gear*.3)*manualMultiplier());
   let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)));speed+=(target-speed)*Math.min(1,dt*.25);
   let rotation=speed*dt+manualPending;manualPending=0;let previousAngle=angle;angle+=rotation;
-  let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+perk('regulars')*.25)*(1+contract('promotion')*.25)*siteWalk);
+  let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+perk('regulars')*.25)*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1));
   transportClock+=dt;if(transportClock>=12){transportClock-=12;
    for(let route of [{id:'bus',amount:25},{id:'train',amount:200},{id:'plane',amount:1500}])if(S[route.id]>0){let n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45));queue=Math.min(1e10,queue+n);vehicles.push({type:route.id,t:0});say((route.id==='bus'?'公交车':route.id==='train'?'列车':'飞机')+'带来了 '+fmt(n)+' 位访客')}
   }
