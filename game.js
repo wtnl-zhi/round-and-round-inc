@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s);
 const canvas = $('#scene'), ctx = canvas.getContext('2d');
 const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
-const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,train:0,plane:0,ended:false};
+const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,train:0,plane:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,ended:false};
 let S = {...defaults};
 try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(old.money)) S={...S,...old}; } catch (_) {}
 // Older saves used `rebirth` as an automatic income bonus. Retain that bonus and
@@ -11,18 +11,19 @@ if(!S.meta) S.meta={energy:S.rebirth||0,perks:{},branch:1,site:'main',points:0,c
 S.meta={energy:0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0,...S.meta};
 S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||0;S.flungTotal=Number(S.flungTotal)||0;
 
-let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, space=false, paused=false;
+let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false;
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], people=[], spawnCredit=0, time=0, transportClock=0;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, balloons=[], balloonClock=0;
 const upgrades=[
- {id:'promotion',name:'宣传',icon:'◖',base:10,scale:1.55,desc:'增加来客'},
- {id:'gear',name:'齿轮',icon:'⚙',base:20,scale:1.65,desc:'提高转动力'},
- {id:'auto',name:'自动驱动',icon:'◉',base:35,scale:1.7,desc:'自动转门'},
- {id:'door',name:'扩大门',icon:'⛶',base:65,scale:1.8,desc:'扩大容量'},
+ {id:'promotion',key:'1',name:'宣传',icon:'◖',base:10,scale:1.55,desc:'增加来客'},
+ {id:'gear',key:'2',name:'齿轮',icon:'⚙',base:20,scale:1.65,desc:'提高转动力'},
+ {id:'flywheel',key:'3',name:'飞轮',icon:'◉',base:50,scale:1.8,desc:'储存手动力并延长转动'},
+ {id:'auto',key:'4',name:'自动驱动',icon:'◉',base:35,scale:1.7,desc:'自动转门'},
  {id:'rebirth',name:'重新开业',icon:'◉',desc:'获得旋转能量'},
- {id:'blade',name:'更换叶片',icon:'✣',base:100,scale:2,desc:'更换叶片形状'},
- {id:'fee',name:'入场费',icon:'▣',base:25,scale:1.65,desc:'提高收入'},
- {id:'group',name:'团体入场',icon:'★',base:150,scale:1.9,desc:'增加接待人数'}
+ {id:'door',key:'5',name:'扩大门',icon:'⛶',base:65,scale:1.8,desc:'扩大容量'},
+ {id:'blade',key:'6',name:'更换叶片',icon:'✣',base:100,scale:2,desc:'更换叶片形状'},
+ {id:'fee',key:'7',name:'入场费',icon:'▣',base:25,scale:1.65,desc:'提高收入'},
+ {id:'group',key:'8',name:'团体入场',icon:'★',base:150,scale:1.9,desc:'增加接待人数'}
 ];
 const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?(n/1000).toFixed(1)+'K':Math.floor(n).toLocaleString('zh-CN');
 const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id]));
@@ -41,10 +42,14 @@ function renderUI(){
  $('#percent').textContent=(S.total/HUMANITY*100).toFixed(6);
  $('#toolbar').innerHTML=upgrades.map((u,i)=>{
   let reb=u.id==='rebirth', routeMenu=u.id==='promotion'&&S.promotion>=3, c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u), can=reb?true:(routeMenu||S.money>=c);
-  return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" title="${u.desc} · 等级 ${S[u.id]}" ${can?'':'disabled'} aria-label="${u.name}">${u.icon}</button><span class="num">${i+1}</span><span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
+  return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" title="${u.desc} · 等级 ${S[u.id]}" ${can?'':'disabled'} aria-label="${u.name}">${u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
  }).join('');
  document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>buy(b.dataset.id));
  let active=[];if(rushTime>0)active.push('客流高峰 '+Math.ceil(rushTime)+'秒');if(festivalTime>0)active.push('节庆票价 +50% '+Math.ceil(festivalTime)+'秒');
+ if(S.gulpTime>0)active.push('吸客 '+Math.ceil(S.gulpTime)+'秒');
+ let mechanics=$('#mechanics');mechanics.hidden=!(S.flywheel>0||perk('gulp'));
+ $('#flywheelRow').hidden=!S.flywheel;$('#flywheelFill').style.width=(flywheelCapacity()?Math.min(100,S.flywheelStored/flywheelCapacity()*100):0)+'%';
+ $('#gulpRow').hidden=!perk('gulp');$('#gulpFill').style.width=Math.min(100,S.gulpProgress/8*100)+'%';$('#gulpText').textContent=S.gulpTime>0?'吸客中 '+Math.ceil(S.gulpTime)+'秒':Math.floor(S.gulpProgress*100/8)+'%';
  let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display=(S.total>0||active.length||flingTimer>0)?'none':'block';
  $('#combo').style.display=flingTimer>0?'block':'none'; $('#combo').textContent='甩飞 × '+fmt(fling);
 }
@@ -65,20 +70,21 @@ function geo(){
  return {w,h,x:w*.5,y:h*.47,r};
 }
 function pos(e){let g=geo();return {a:Math.atan2((e.clientY-g.y)/.58,e.clientX-g.x),d:Math.hypot(e.clientX-g.x,(e.clientY-g.y)/.58)}}
-canvas.onpointerdown=e=>{if(paused)return;if(popBalloonAt(e.clientX,e.clientY))return;let p=pos(e);if(p.d<geo().r*1.3){drag=p.a;canvas.setPointerCapture(e.pointerId)}};
+canvas.onpointerdown=e=>{if(paused)return;if(popBalloonAt(e.clientX,e.clientY))return;let p=pos(e);if(p.d<geo().r*1.3){drag=p.a;pointerPos={x:e.clientX,y:e.clientY};sinceDragMove=0;canvas.setPointerCapture(e.pointerId)}};
 canvas.onpointermove=e=>{
  if(drag===null||paused)return;
- let p=pos(e),d=p.a-drag;if(d>Math.PI)d-=Math.PI*2;if(d< -Math.PI)d+=Math.PI*2;
+ pointerPos={x:e.clientX,y:e.clientY};let p=pos(e),d=p.a-drag;if(d>Math.PI)d-=Math.PI*2;if(d< -Math.PI)d+=Math.PI*2;
  // Forward strokes drive the flywheel, backward strokes brake it.
  if(d>0)speed=Math.min(16,speed+d*(1.8+S.gear*.2)*manualMultiplier()); else speed=Math.max(0,speed+d*(1.8+S.gear*.2));
- if(d>0)manualPending=Math.min(1.2,manualPending+d*.35);drag=p.a;
+ if(Math.abs(d)>.005)sinceDragMove=0;if(d>0){manualPending=Math.min(1.2,manualPending+d*.35);registerManualWork(d)}drag=p.a;
 };
-canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
-addEventListener('keydown',e=>{if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(/^[1-8]$/.test(e.key))buy(upgrades[+e.key-1].id)});
+canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;pointerPos=null;sinceDragMove=0};
+addEventListener('keydown',e=>{if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}});
 addEventListener('keyup',e=>{if(e.code==='Space')space=false});
-addEventListener('blur',()=>{space=false;drag=null});
+addEventListener('blur',()=>{space=false;drag=null;pointerPos=null;sinceDragMove=0});
 const routes=[{id:'promotion',name:'步行访客',base:10,scale:1.55},{id:'bus',name:'公交车',base:150,scale:1.8},{id:'train',name:'列车',base:1500,scale:2},{id:'plane',name:'飞机',base:15000,scale:2.2}];
-function openRoutes(){paused=true;space=false;manualPending=0;$('#routesModal').classList.add('open');renderRoutes()}
+function clearManualInput(){space=false;drag=null;pointerPos=null;sinceDragMove=0;manualPending=0}
+function openRoutes(){paused=true;clearManualInput();$('#routesModal').classList.add('open');renderRoutes()}
 function renderRoutes(){
  let labels=S.meta.site==='seaside'?{bus:'水上出租',train:'登陆船',plane:'游轮'}:S.meta.site==='luxury'?{bus:'轿车',train:'大巴',plane:'贵宾车队'}:S.meta.site==='airport'?{bus:'直升机',train:'客机',plane:'大型客机'}:{};
  $('#routes').innerHTML=routes.map(r=>{let c=price(r);return `<button data-route="${r.id}" ${S.money<c?'disabled':''}>${labels[r.id]||r.name} · Lv.${S[r.id]}　◉ ${fmt(c)}</button>`}).join('');
@@ -86,7 +92,7 @@ function renderRoutes(){
 }
 $('#endless').onclick=()=>{paused=false;last=performance.now();$('#endingModal').classList.remove('open')};
 $('#closeRoutes').onclick=()=>{paused=false;last=performance.now();$('#routesModal').classList.remove('open')};
-$('#pause').onclick=()=>{paused=true;space=false;manualPending=0;$('#pauseBranch').hidden=!S.meta.records.some(r=>r.branch===S.meta.branch);$('#modal').classList.add('open')};
+$('#pause').onclick=()=>{paused=true;clearManualInput();$('#pauseBranch').hidden=!S.meta.records.some(r=>r.branch===S.meta.branch);$('#modal').classList.add('open')};
 $('#resume').onclick=()=>{paused=false;last=performance.now();$('#modal').classList.remove('open')};
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
 
@@ -96,7 +102,9 @@ const perkDefs=[
  {id:'motor',name:'自动驱动',desc:'自动驱动速度提高',base:4},
  {id:'regulars',name:'常客',desc:'步行访客增加',base:3},
  {id:'fees',name:'票务团队',desc:'每位访客收入提高',base:4},
- {id:'capacity',name:'接待规模',desc:'旋转门吞吐量提高',base:5}
+ {id:'capacity',name:'接待规模',desc:'旋转门吞吐量提高',base:5},
+ {id:'flywheel',name:'飞轮仓库',desc:'开业时自带一级飞轮',base:6,max:1},
+ {id:'gulp',name:'吸客装置',desc:'手动转动八圈后吸引访客 25 秒',base:20,max:1}
 ];
 const contractDefs=[
  {id:'handsOn',name:'亲力亲为',desc:'手动旋转更有力'},
@@ -116,22 +124,22 @@ function contract(id){return S.meta.contracts[id]?.enabled?1:0}
 function manualMultiplier(){return (1+perk('crank')*.2)*(1+contract('handsOn')*.25)}
 function autoMultiplier(){return (1+perk('motor')*.2)*(1+contract('handsOff')*.25)}
 function rewardEnergy(){return Math.floor(Math.sqrt(S.total/1000))}
-function openWorkshop(){paused=true;space=false;manualPending=0;$('#workshopModal').classList.add('open');renderWorkshop()}
+function openWorkshop(){paused=true;clearManualInput();$('#workshopModal').classList.add('open');renderWorkshop()}
 function renderWorkshop(){
  let reward=rewardEnergy();$('#workshopSummary').textContent=`旋转能量：${fmt(S.meta.energy)}　·　本轮可获得：${fmt(reward)}`;
- $('#perks').innerHTML=perkDefs.map(p=>{let level=perk(p.id),cost=p.base*Math.pow(2,level);return `<button data-perk="${p.id}" ${S.meta.energy<cost?'disabled':''}>${p.name} · Lv.${level}<small>${p.desc} · ${fmt(cost)} 能量</small></button>`}).join('');
- document.querySelectorAll('[data-perk]').forEach(b=>b.onclick=()=>{let p=perkDefs.find(x=>x.id===b.dataset.perk),cost=p.base*Math.pow(2,perk(p.id));if(S.meta.energy>=cost){S.meta.energy-=cost;S.meta.perks[p.id]=perk(p.id)+1;save();renderWorkshop()}});
+ $('#perks').innerHTML=perkDefs.map(p=>{let level=perk(p.id),cost=p.base*Math.pow(2,level),maxed=level>=(p.max??Infinity);return `<button data-perk="${p.id}" ${S.meta.energy<cost||maxed?'disabled':''}>${p.name} · Lv.${level}<small>${p.desc} · ${maxed?'已满级':fmt(cost)+' 能量'}</small></button>`}).join('');
+ document.querySelectorAll('[data-perk]').forEach(b=>b.onclick=()=>{let p=perkDefs.find(x=>x.id===b.dataset.perk),cost=p.base*Math.pow(2,perk(p.id));if(S.meta.energy>=cost&&perk(p.id)<(p.max??Infinity)){S.meta.energy-=cost;S.meta.perks[p.id]=perk(p.id)+1;save();renderWorkshop()}});
  $('#reopen').disabled=reward<1;$('#reopen').textContent=`重新开业 · +${fmt(reward)} 能量`;
 }
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0};
- S.money=perk('opening')*50+contract('opening')*100;S.group=contract('group');
- queue=12;speed=0;angle=0;manualPending=0;vehicles=[];people=[];spawnCredit=0;particles=[];transportClock=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;balloons=[];balloonClock=0;
+ S.money=perk('opening')*50+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');
+ queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];people=[];spawnCredit=0;particles=[];transportClock=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;balloons=[];balloonClock=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
 function showRecord(){let record=S.meta.records.at(-1);$('#endingRecord').textContent=record?`分店 ${record.branch} · 营业 ${Math.floor(record.seconds/60)} 分 ${Math.floor(record.seconds%60)} 秒 · 升级 ${record.upgrades} 次 · 甩飞 ${fmt(record.flung)} 人 · 获得 1 加盟点`:'已经接待 82 亿人。'}
-function openBranch(){paused=true;space=false;manualPending=0;$('#endingModal').classList.remove('open');$('#modal').classList.remove('open');$('#branchModal').classList.add('open');selectedSite='seaside';renderBranch()}
+function openBranch(){paused=true;clearManualInput();$('#endingModal').classList.remove('open');$('#modal').classList.remove('open');$('#branchModal').classList.add('open');selectedSite='seaside';renderBranch()}
 function renderBranch(){
  $('#branchPoints').textContent=`可用加盟点：${S.meta.points} · 已完成分店：${S.meta.records.length}`;
  $('#contracts').innerHTML=contractDefs.map(c=>{let owned=S.meta.contracts[c.id],label=owned?(owned.enabled?'已启用':'已停用'):'购买 · 1 点';return `<button data-contract="${c.id}" ${!owned&&S.meta.points<1?'disabled':''}>${c.name} · ${label}<small>${c.desc}</small></button>`}).join('');
@@ -243,6 +251,7 @@ function draw(){
  }
  for(let p of people)if(p.state==='exit'||p.state==='flying')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/190),p.rot||0,time*7+p.phase,p.special);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}
+ if(drag!==null||space){let px=pointerPos?.x??(x+Math.cos(angle)*r*.75),py=pointerPos?.y??(y+Math.sin(angle)*r*.43);ctx.save();ctx.setLineDash([4,4]);ellipse(px,py,18,18,null,'#111',1.5);ctx.restore()}
  // Door level is anchored to the world instead of the viewport UI.
  let lx=x+r*.78,ly=y+r*.82;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-22,ly-13,50,22,4);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='12px system-ui';ctx.fillText('Lv.'+(S.door+1),lx-17,ly+3);
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(p.x-13,p.y-13,36,20,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='bold 11px system-ui';ctx.fillText(p.text,p.x-8,p.y+1)}ctx.globalAlpha=1;
@@ -281,7 +290,7 @@ function startFlying(p,omega){
  fling+=p.weight;S.flungTotal+=p.weight;flingTimer=2;
 }
 function simulateCrowd(dt,startAngle,omega){
- spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2));
+ spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1));
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
  const shape=bladePoints(),count=(S.blade<5?4:S.blade<9?6:8);
  for(let p of people)if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;
@@ -290,7 +299,7 @@ function simulateCrowd(dt,startAngle,omega){
   let a0=startAngle+omega*sub*step, a1=a0+omega*sub;
   for(let p of people){
    if(p.state==='approach'){
-    let lane=(p.lane||0)*.5,tx=ENTRY.x*.88+ENTRY.y*lane,ty=ENTRY.y*.88-ENTRY.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=1.5*sub;
+    let lane=(p.lane||0)*.5,tx=ENTRY.x*.88+ENTRY.y*lane,ty=ENTRY.y*.88-ENTRY.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=1.5*sub*(S.gulpTime>0?2:1);
     if(d<=move){p.x=tx;p.y=ty;p.state='inside';p.turn=0}else{p.x+=dx/d*move;p.y+=dy/d*move}
    }else if(p.state==='inside'){
     let ox=p.x,oy=p.y,tx=EXIT.x*1.18,ty=EXIT.y*1.18,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy)||1;
@@ -398,11 +407,31 @@ function updateEvents(dt){
   let i=balloons.findIndex(b=>Math.hypot(px-g.w*b.x,py-(g.h*b.y-b.t*12))<20);if(i>=0)popBalloon(i);
  }
 }
+// Manual effort charges the flywheel and, if unlocked, the eight-turn intake.
+function flywheelCapacity(){return Math.max(0,S.flywheel)*8}
+function registerManualWork(radians){
+ if(radians<=0)return;
+ if(S.flywheel>0)S.flywheelStored=Math.min(flywheelCapacity(),S.flywheelStored+radians*.75);
+ if(perk('gulp')&&S.gulpTime<=0){S.gulpProgress+=radians/(Math.PI*2);if(S.gulpProgress>=8){S.gulpProgress=0;S.gulpTime=25;say('吸客装置启动！入口加速吸引访客')}}
+}
+function applyManualHold(dt){
+ let holdTop=16*(.6+.4*Math.min(S.gear/10,1));
+ if(speed<holdTop)speed=Math.min(holdTop,speed+dt*(3+S.gear*.3)*manualMultiplier());
+ // Assist charging is deliberately independent of gear level.
+ registerManualWork(dt*Math.PI*2/6);
+}
+function releaseFlywheel(dt,target,manual){
+ if(manual||S.flywheel<=0||S.flywheelStored<=0)return;
+ let desired=Math.max(target,2.5+S.flywheel*.15);
+ if(speed<desired){let amount=Math.min(S.flywheelStored,dt*(.8+S.flywheel*.1));S.flywheelStored-=amount;speed=Math.min(desired,speed+amount*1.4)}
+}
+
 function tick(now){
  let dt=Math.max(0,Math.min(.05,(now-last)/1000));last=Math.max(last,now);
  if(!paused){
-  time+=dt;S.runSeconds+=dt;updateEvents(dt);if(space)speed=Math.min(16,speed+dt*(3+S.gear*.3)*manualMultiplier());
-  let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)));speed+=(target-speed)*Math.min(1,dt*.25);
+  time+=dt;S.runSeconds+=dt;updateEvents(dt);S.gulpTime=Math.max(0,S.gulpTime-dt);
+  if(drag!==null)sinceDragMove+=dt;let manualHold=space||(drag!==null&&sinceDragMove>.2);if(manualHold)applyManualHold(dt);
+  let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)));speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15));releaseFlywheel(dt,target,space||drag!==null);
   let rotation=speed*dt+manualPending;manualPending=0;let previousAngle=angle;angle+=rotation;
   let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+perk('regulars')*.25)*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1));
   transportClock+=dt;if(transportClock>=12){transportClock-=12;

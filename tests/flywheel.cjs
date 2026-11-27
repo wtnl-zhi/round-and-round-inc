@@ -1,0 +1,30 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
+ // Real touch down/hold/up exercises pointer capture and assisted rotation.
+ let g=await page.evaluate(()=>geo()),cdp=await page.context().newCDPSession(page);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:g.x+g.r*.4,y:g.y}]});await page.waitForTimeout(1200);
+ const held=await page.evaluate(()=>({speed,angle,drag}));assert(held.speed>0,'holding the door accelerates it');assert(held.angle>0);assert.notEqual(held.drag,null);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});assert.equal(await page.evaluate(()=>drag),null,'release ends the hold');
+ await page.evaluate(()=>{S.money=100;renderUI()});await page.locator('[data-id=flywheel]').click();assert.equal(await page.evaluate(()=>S.flywheel),1);await page.evaluate(()=>{S.money=100;renderUI()});await page.keyboard.press('4');assert.equal(await page.evaluate(()=>S.auto),1,'shortcut 4 buys automatic drive');
+ await page.keyboard.down('Space');await page.waitForTimeout(800);await page.keyboard.up('Space');
+ const stored=await page.evaluate(()=>S.flywheelStored);assert(stored>0,'manual effort stores energy');
+ await page.evaluate(()=>{speed=0;releaseFlywheel(.5,0,false)});assert(await page.evaluate(()=>speed)>0,'stored energy drives a slowing door');assert(await page.evaluate(()=>S.flywheelStored)<stored);
+ // Same manual duration charges Gulp equally at different gear levels.
+ const state=await page.evaluate(()=>{S.meta.perks.gulp=1;S.gulpProgress=0;S.gulpTime=0;S.gear=0;applyManualHold(.5);let low=S.gulpProgress;S.gulpProgress=0;S.gear=10;applyManualHold(.5);let high=S.gulpProgress;S.gulpProgress=0;registerManualWork(16*Math.PI);return {low,high,time:S.gulpTime,progress:S.gulpProgress}});
+ assert(Math.abs(state.low-state.high)<1e-10);assert.equal(state.time,25,'eight turns trigger the intake');assert.equal(state.progress,0);
+ const intake=await page.evaluate(()=>{let counts=[];for(let active of [0,25]){S.gulpTime=active;queue=100;people=[];spawnCredit=0;S.door=0;simulateCrowd(1,0,0);counts.push(people.length)}return counts});
+ assert(intake[1]>intake[0],'intake increases actual visitor arrivals');
+ await page.evaluate(()=>{S.flywheelStored=2;S.gulpTime=0;S.gulpProgress=3;save()});await page.reload();
+ const saved=await page.evaluate(()=>({flywheel:S.flywheel,stored:S.flywheelStored,gulp:S.gulpProgress,unlocked:S.meta.perks.gulp}));
+ assert.equal(saved.flywheel,1);assert(saved.stored>0);assert.equal(saved.gulp,3);assert.equal(saved.unlocked,1);
+ await page.evaluate(()=>{S.auto=1});await page.waitForTimeout(300);assert.equal(await page.evaluate(()=>S.gulpProgress),3,'automatic rotation does not charge manual Gulp');
+ await page.evaluate(()=>{S.flywheelStored=0;speed=0});g=await page.evaluate(()=>geo());let r=g.r*.55;
+ await page.mouse.move(g.x+r,g.y);await page.mouse.down();await page.mouse.move(g.x+Math.cos(.5)*r,g.y+Math.sin(.5)*r*.58);await page.mouse.up();
+ assert(await page.evaluate(()=>S.flywheelStored)>0,'drawn circles charge the flywheel');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert(await page.locator('#mechanics').isVisible());assert.deepEqual(errors,[]);
+ await browser.close();console.log('PASS: touch hold, flywheel storage/release, Gulp charge/intake and persistence');
+})().catch(e=>{console.error(e);process.exit(1)});
