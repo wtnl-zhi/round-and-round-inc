@@ -1,0 +1,60 @@
+name: Browser smoke test
+on:
+  push:
+    paths: [".github/workflows/browser-test.yml"]
+  workflow_dispatch:
+jobs:
+  browser-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Test live game
+        run: |
+          cat > /tmp/game-test.cjs <<'JS'
+          const { chromium } = require(process.cwd() + '/node_modules/playwright');
+          const assert = require('node:assert/strict');
+          (async () => {
+            const browser = await chromium.launch({headless:true});
+            const page = await browser.newPage({viewport:{width:1366,height:900}});
+            let errors=[]; page.on('pageerror', e => errors.push(e.message));
+            await page.goto('https://wtnl-zhi.github.io/round-and-round-inc/',{waitUntil:'load',timeout:45000});
+            await page.evaluate(() => localStorage.clear());
+            await page.reload();
+            await page.waitForSelector('canvas');
+            assert.match(await page.title(), /转转公司/);
+            await page.keyboard.down('Space');
+            await page.waitForTimeout(12000);
+            await page.keyboard.up('Space');
+            const total1=await page.locator('#total').innerText();
+            assert(parseInt(total1.replace(/\D/g,''))>0,'Space should admit customers');
+            const balance=await page.locator('#money').innerText();
+            assert(parseInt(balance.replace(/\D/g,''))>0,'Admission should earn money');
+            const canvas=page.locator('canvas'); const box=await canvas.boundingBox();
+            const x=box.x+box.width*.52,y=box.y+box.height*.53,r=100;
+            await page.mouse.move(x+r,y); await page.mouse.down();
+            for(let i=1;i<=32;i++){let a=i*Math.PI*2/32;await page.mouse.move(x+Math.cos(a)*r,y+Math.sin(a)*r)}
+            await page.mouse.up();
+            await page.evaluate(()=>{let v=JSON.parse(localStorage.getItem('rounddoor-v1')||'{}');v.money=1000;localStorage.setItem('rounddoor-v1',JSON.stringify(v))});
+            await page.reload();
+            await page.locator('[data-id=drive]').click();
+            assert.match(await page.locator('[data-id=drive]').innerText(),/LV.1/);
+            await page.waitForTimeout(6000);
+            await page.reload();
+            assert.match(await page.locator('[data-id=drive]').innerText(),/LV.1/);
+            let before=parseInt((await page.locator('#total').innerText()).replace(/\D/g,''));
+            await page.waitForTimeout(14000);
+            let after=parseInt((await page.locator('#total').innerText()).replace(/\D/g,''));
+            assert(after>before,'Automatic drive should admit customers');
+            await page.setViewportSize({width:390,height:844});
+            assert(await page.locator('canvas').isVisible());
+            assert.equal(errors.length,0,'No uncaught page errors: '+errors.join('; '));
+            console.log('PASS live site: load, space, customer admission, earnings, pointer drag, upgrade, reload persistence, automatic drive, mobile viewport, no page errors');
+            await browser.close();
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
+          node /tmp/game-test.cjs
