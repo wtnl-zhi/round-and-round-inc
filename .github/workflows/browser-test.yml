@@ -17,3 +17,4 @@ jobs:
       - run: node tests/manual-crowd.cjs
       - run: node tests/progression.cjs
       - run: node tests/events.cjs
+      - run: node tests/stages.cjs

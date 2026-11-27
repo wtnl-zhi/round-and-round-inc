@@ -1,0 +1,17 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const page=await browser.newPage({viewport:{width:1200,height:800}}), errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');
+ const names=await page.evaluate(()=>[0,1,2,4,6,9].map(n=>buildingStage(n).name));
+ assert.deepEqual(names,['街角小店','街角小店','百货商店','购物中心','总部大楼','城市地标']);
+ await page.evaluate(()=>{S.money=10000;S.door=1;queue=0;renderUI();draw()});
+ const initial=await page.evaluate(()=>({radius:geo().r,image:canvas.toDataURL()}));await page.locator('[data-id=door]').click();
+ assert.equal(await page.evaluate(()=>S.door),2);assert.match(await page.locator('#branchLabel').innerText(),/百货商店/);
+ const expanded=await page.evaluate(()=>{draw();return {radius:geo().r,image:canvas.toDataURL()}});
+ assert(expanded.radius>initial.radius,'door expands');assert.notEqual(expanded.image,initial.image,'upgraded scene is rendered');
+ const results=await page.evaluate(()=>{let out=[];for(let blade of [0,1,3,6,9]){S.blade=blade;S.total=0;queue=0;people=[{state:'inside',x:-.44,y:.76,weight:1,phase:0,turn:0,collisions:0}];for(let i=0;i<1600&&S.total===0;i++)simulateCrowd(.016,i*.016*1.5,1.5);out.push({blade,total:S.total,state:people[0]?.state,collisions:people[0]?.collisions})}return out});
+ for(const r of results){assert.equal(r.total,1,`blade ${r.blade} allows passage`);assert.equal(r.state,'exit');assert(r.collisions>0,`blade ${r.blade} contacts visitor`)}
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: stage progression, visual growth and passage through all blade shapes');
+})().catch(e=>{console.error(e);process.exit(1)});
