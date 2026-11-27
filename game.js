@@ -5,8 +5,14 @@ const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,train:0,plane:0,ended:false};
 let S = {...defaults};
 try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(old.money)) S={...S,...old}; } catch (_) {}
-let speed=0, angle=0, queue=12, credit=0, last=performance.now(), ui=0, drag=null, space=false, paused=false;
-let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], travelers=[], flung=[], vehicles=[], time=0, transportClock=0;
+// Older saves used `rebirth` as an automatic income bonus. Retain that bonus and
+// offer the same amount as spendable energy once, without migrating it again.
+if(!S.meta) S.meta={energy:S.rebirth||0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0};
+S.meta={energy:0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0,...S.meta};
+S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||0;S.flungTotal=Number(S.flungTotal)||0;
+
+let speed=0, angle=0, queue=12, last=performance.now(), ui=0, drag=null, space=false, paused=false;
+let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], people=[], spawnCredit=0, time=0, transportClock=0;
 const upgrades=[
  {id:'promotion',name:'宣传',icon:'◖',base:10,scale:1.55,desc:'增加来客'},
  {id:'gear',name:'齿轮',icon:'⚙',base:20,scale:1.65,desc:'提高转动力'},
@@ -22,10 +28,11 @@ const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id]));
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}}
 function say(t){let n=$('#notice');n.textContent=t;n.style.display='block';clearTimeout(say.timer);say.timer=setTimeout(()=>n.style.display='none',1800)}
 function renderUI(){
+ $('#branchLabel').textContent=(S.meta.branch===1?'总店':'第 '+S.meta.branch+' 家分店')+' · '+({main:'街角',seaside:'海滨',luxury:'精品店',airport:'机场'}[S.meta.site]||'街角');
  $('#money').textContent=fmt(S.money); $('#total').textContent=fmt(S.total); $('#rate').textContent=fmt(rate);
  $('#percent').textContent=(S.total/HUMANITY*100).toFixed(6);
  $('#toolbar').innerHTML=upgrades.map((u,i)=>{
-  let reb=u.id==='rebirth', routeMenu=u.id==='promotion'&&S.promotion>=3, c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u), can=reb?c>=1:(routeMenu||S.money>=c);
+  let reb=u.id==='rebirth', routeMenu=u.id==='promotion'&&S.promotion>=3, c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u), can=reb?true:(routeMenu||S.money>=c);
   return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" title="${u.desc} · 等级 ${S[u.id]}" ${can?'':'disabled'} aria-label="${u.name}">${u.icon}</button><span class="num">${i+1}</span><span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
  }).join('');
  document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>buy(b.dataset.id));
@@ -34,13 +41,8 @@ function renderUI(){
 function buy(id){
  let u=upgrades.find(a=>a.id===id); if(!u)return;
  if(id==='promotion' && S.promotion>=3){openRoutes();return}
- if(id==='rebirth'){
-  let reward=Math.floor(Math.sqrt(S.total/1000)); if(reward<1)return;
-  if(!confirm(`重新开业并获得 ${reward} 点旋转能量？本轮升级和收入将重置。`))return;
-  S={...defaults,rebirth:S.rebirth+reward}; queue=12; speed=0; credit=0; travelers=[]; flung=[];
-  say('重新开业！永久收入加成 '+(S.rebirth*10)+'%');
- }else{
-  let c=price(u); if(S.money<c)return; S.money-=c; S[id]++;
+ if(id==='rebirth'){openWorkshop();return}else{
+  let c=price(u); if(S.money<c)return; S.money-=c; S[id]++;S.upgradesBought++;
   say(u.name+' 升至 '+S[id]+' 级');
  }
  save(); renderUI();
@@ -58,24 +60,79 @@ canvas.onpointermove=e=>{
  if(drag===null||paused)return;
  let p=pos(e),d=p.a-drag;if(d>Math.PI)d-=Math.PI*2;if(d< -Math.PI)d+=Math.PI*2;
  // Forward strokes drive the flywheel, backward strokes brake it.
- if(d>0)speed=Math.min(16,speed+d*(1.8+S.gear*.2)); else speed=Math.max(0,speed+d*(1.8+S.gear*.2));
+ if(d>0)speed=Math.min(16,speed+d*(1.8+S.gear*.2)*manualMultiplier()); else speed=Math.max(0,speed+d*(1.8+S.gear*.2));
  angle+=d*.35;drag=p.a;
 };
 canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
-addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();space=true}if(/^[1-8]$/.test(e.key))buy(upgrades[+e.key-1].id)});
+addEventListener('keydown',e=>{if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(/^[1-8]$/.test(e.key))buy(upgrades[+e.key-1].id)});
 addEventListener('keyup',e=>{if(e.code==='Space')space=false});
 addEventListener('blur',()=>{space=false;drag=null});
 const routes=[{id:'promotion',name:'步行访客',base:10,scale:1.55},{id:'bus',name:'公交车',base:150,scale:1.8},{id:'train',name:'列车',base:1500,scale:2},{id:'plane',name:'飞机',base:15000,scale:2.2}];
-function openRoutes(){paused=true;$('#routesModal').classList.add('open');renderRoutes()}
+function openRoutes(){paused=true;space=false;$('#routesModal').classList.add('open');renderRoutes()}
 function renderRoutes(){
- $('#routes').innerHTML=routes.map(r=>{let c=price(r);return `<button data-route="${r.id}" ${S.money<c?'disabled':''}>${r.name} · Lv.${S[r.id]}　◉ ${fmt(c)}</button>`}).join('');
- document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{let r=routes.find(v=>v.id===b.dataset.route),c=price(r);if(S.money>=c){S.money-=c;S[r.id]++;save();renderRoutes();renderUI();say(r.name+' 升级成功')}});
+ let labels=S.meta.site==='seaside'?{bus:'水上出租',train:'登陆船',plane:'游轮'}:S.meta.site==='luxury'?{bus:'轿车',train:'大巴',plane:'贵宾车队'}:S.meta.site==='airport'?{bus:'直升机',train:'客机',plane:'大型客机'}:{};
+ $('#routes').innerHTML=routes.map(r=>{let c=price(r);return `<button data-route="${r.id}" ${S.money<c?'disabled':''}>${labels[r.id]||r.name} · Lv.${S[r.id]}　◉ ${fmt(c)}</button>`}).join('');
+ document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{let r=routes.find(v=>v.id===b.dataset.route),c=price(r);if(S.money>=c){S.money-=c;S[r.id]++;S.upgradesBought++;save();renderRoutes();renderUI();say(r.name+' 升级成功')}});
 }
 $('#endless').onclick=()=>{paused=false;last=performance.now();$('#endingModal').classList.remove('open')};
 $('#closeRoutes').onclick=()=>{paused=false;last=performance.now();$('#routesModal').classList.remove('open')};
-$('#pause').onclick=()=>{paused=true;$('#modal').classList.add('open')};
+$('#pause').onclick=()=>{paused=true;space=false;$('#pauseBranch').hidden=!S.meta.records.some(r=>r.branch===S.meta.branch);$('#modal').classList.add('open')};
 $('#resume').onclick=()=>{paused=false;last=performance.now();$('#modal').classList.remove('open')};
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
+
+const perkDefs=[
+ {id:'opening',name:'开张基金',desc:'每次开业时增加启动资金',base:2},
+ {id:'crank',name:'手动曲柄',desc:'手动旋转更有力',base:3},
+ {id:'motor',name:'自动驱动',desc:'自动驱动速度提高',base:4},
+ {id:'regulars',name:'常客',desc:'步行访客增加',base:3},
+ {id:'fees',name:'票务团队',desc:'每位访客收入提高',base:4},
+ {id:'capacity',name:'接待规模',desc:'旋转门吞吐量提高',base:5}
+];
+const contractDefs=[
+ {id:'handsOn',name:'亲力亲为',desc:'手动旋转更有力'},
+ {id:'handsOff',name:'自动经营',desc:'自动驱动转速提高'},
+ {id:'opening',name:'盛大开业',desc:'开业时获得启动资金'},
+ {id:'promotion',name:'宣传协议',desc:'步行访客增加'},
+ {id:'group',name:'团体优先',desc:'开业时获得团体入场升级'}
+];
+const siteDefs=[
+ {id:'seaside',name:'海滨',desc:'海风会影响旋转速度'},
+ {id:'luxury',name:'精品店',desc:'访客较少，入场费提高'},
+ {id:'airport',name:'机场',desc:'机场旅客支付额外费用'}
+];
+let selectedSite='seaside';
+function perk(id){return S.meta.perks[id]||0}
+function contract(id){return S.meta.contracts[id]?.enabled?1:0}
+function manualMultiplier(){return (1+perk('crank')*.2)*(1+contract('handsOn')*.25)}
+function autoMultiplier(){return (1+perk('motor')*.2)*(1+contract('handsOff')*.25)}
+function rewardEnergy(){return Math.floor(Math.sqrt(S.total/1000))}
+function openWorkshop(){paused=true;space=false;$('#workshopModal').classList.add('open');renderWorkshop()}
+function renderWorkshop(){
+ let reward=rewardEnergy();$('#workshopSummary').textContent=`旋转能量：${fmt(S.meta.energy)}　·　本轮可获得：${fmt(reward)}`;
+ $('#perks').innerHTML=perkDefs.map(p=>{let level=perk(p.id),cost=p.base*Math.pow(2,level);return `<button data-perk="${p.id}" ${S.meta.energy<cost?'disabled':''}>${p.name} · Lv.${level}<small>${p.desc} · ${fmt(cost)} 能量</small></button>`}).join('');
+ document.querySelectorAll('[data-perk]').forEach(b=>b.onclick=()=>{let p=perkDefs.find(x=>x.id===b.dataset.perk),cost=p.base*Math.pow(2,perk(p.id));if(S.meta.energy>=cost){S.meta.energy-=cost;S.meta.perks[p.id]=perk(p.id)+1;save();renderWorkshop()}});
+ $('#reopen').disabled=reward<1;$('#reopen').textContent=`重新开业 · +${fmt(reward)} 能量`;
+}
+function resetRun(meta){
+ let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0};
+ S.money=perk('opening')*50+contract('opening')*100;S.group=contract('group');
+ queue=12;speed=0;angle=0;vehicles=[];people=[];spawnCredit=0;particles=[];transportClock=0;lastTotal=0;rate=0;fling=0;flingTimer=0;
+}
+$('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
+$('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
+function showRecord(){let record=S.meta.records.at(-1);$('#endingRecord').textContent=record?`分店 ${record.branch} · 营业 ${Math.floor(record.seconds/60)} 分 ${Math.floor(record.seconds%60)} 秒 · 升级 ${record.upgrades} 次 · 甩飞 ${fmt(record.flung)} 人 · 获得 1 加盟点`:'已经接待 82 亿人。'}
+function openBranch(){paused=true;space=false;$('#endingModal').classList.remove('open');$('#modal').classList.remove('open');$('#branchModal').classList.add('open');selectedSite='seaside';renderBranch()}
+function renderBranch(){
+ $('#branchPoints').textContent=`可用加盟点：${S.meta.points} · 已完成分店：${S.meta.records.length}`;
+ $('#contracts').innerHTML=contractDefs.map(c=>{let owned=S.meta.contracts[c.id],label=owned?(owned.enabled?'已启用':'已停用'):'购买 · 1 点';return `<button data-contract="${c.id}" ${!owned&&S.meta.points<1?'disabled':''}>${c.name} · ${label}<small>${c.desc}</small></button>`}).join('');
+ document.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>{let id=b.dataset.contract,owned=S.meta.contracts[id];if(owned)owned.enabled=!owned.enabled;else if(S.meta.points>0){S.meta.points--;S.meta.contracts[id]={enabled:true}}save();renderBranch()});
+ $('#sites').innerHTML=siteDefs.map(v=>`<button data-site="${v.id}" class="${selectedSite===v.id?'selected':''}">${v.name}<small>${v.desc}</small></button>`).join('');
+ document.querySelectorAll('[data-site]').forEach(b=>b.onclick=()=>{selectedSite=b.dataset.site;renderBranch()});
+}
+$('#chooseBranch').onclick=openBranch;$('#pauseBranch').onclick=openBranch;
+$('#closeBranch').onclick=()=>{$('#branchModal').classList.remove('open');$('#endingModal').classList.add('open');showRecord()};
+$('#startBranch').onclick=()=>{if(!confirm('开设分店将重置本轮升级和收入；永久强化、合同和记录会保留。继续吗？'))return;let meta=S.meta;meta.branch++;meta.site=selectedSite;resetRun(meta);save();renderUI();$('#branchModal').classList.remove('open');paused=false;last=performance.now();say('第 '+S.meta.branch+' 家分店开业')};
+
 function ellipse(x,y,rx,ry,fill,stroke,w=1){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke()}}
 function line(x1,y1,x2,y2,width=1,color='#111'){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()}
 function person(x,y,z=1,tilt=0,walk=0){
@@ -84,7 +141,6 @@ function person(x,y,z=1,tilt=0,walk=0){
  let step=Math.sin(walk)*2;line(-1,-3,-3-step,2,2);line(1,-3,3+step,2,2);line(-4,-9,-5+step,-4,1.8);line(4,-9,5-step,-4,1.8);
  ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(-4,-12,8,10,3);ctx.fill();ellipse(0,-15,4,4,'#111');ctx.restore();
 }
-const crowd=Array.from({length:1100},(_,i)=>({x:((i*73)%1103)/1103,y:((i*317)%1097)/1097,phase:i*.73}));
 function wallSegment(x1,y1,x2,y2,height){
  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x2,y2+height);ctx.lineTo(x1,y1+height);ctx.closePath();ctx.fillStyle='#e9e9e9';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#111';ctx.stroke();
  line(x1,y1-3,x2,y2-3,1.2);line(x1,y1-3,x1,y1,1);line(x2,y2-3,x2,y2,1);
@@ -98,30 +154,30 @@ function arcWall(x,y,r,start,end,height){
 function draw(){
  let {w,h,x,y,r}=geo(), slope=.76;
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+ // Each branch has its own quiet monochrome environment.
+ if(S.meta.site==='seaside'){
+  ctx.strokeStyle='#ddd';ctx.lineWidth=1.5;for(let j=0;j<5;j++){ctx.beginPath();for(let px=0;px<w;px+=12){let py=h*.1+j*18+Math.sin(px*.018+time*.6+j)*4;if(px===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)}ctx.stroke()}
+ }else if(S.meta.site==='airport'){
+  ctx.strokeStyle='#ddd';ctx.lineWidth=2;ctx.setLineDash([16,18]);line(0,h*.12,w,h*.12,2,'#ddd');ctx.setLineDash([]);line(0,h*.07,w,h*.07,1,'#ddd');
+ }else if(S.meta.site==='luxury'){
+  for(let j=0;j<w;j+=75)line(j,0,j-h*.25,h*.25,1,'#eee');for(let j=0;j<h*.25;j+=35)line(0,j,w,j,1,'#eee');
+ }
  // A single diagonal building wall meets the two sides of the door.
  wallSegment(0,y-x*slope,x-r*.71,y-r*.41,7);
  wallSegment(x+r*.71,y+r*.41,w,y+(w-x)*slope,7);
- let density=Math.min(crowd.length,Math.floor(15+queue*.8));
- // Walk-ins converge from the lower left; dense groups remain animated near the door.
- for(let i=0;i<density;i++){
-  let p=crowd[i], spread=Math.min(3.4,1.2+Math.sqrt(density)/12);
-  let along=.8+((p.x*spread-time*.05+spread*1000)%spread), across=(p.y-.5)*Math.min(2, .5+Math.sqrt(density)/20);
-  let px=x-r*along+across*r*.45,py=y+r*along*.76+across*r*.45;
-  let walk=time*5+p.phase;px+=Math.sin(walk)*1.4;py+=Math.cos(walk)*.7;
-  person(px,py,Math.max(.38,Math.min(.8,r/175)),0,walk);
- }
+ // Draw actual simulated visitors approaching the entrance.
+ for(let p of people)if(p.state==='approach')person(x+p.x*r,y+p.y*r*.58,Math.max(.38,r/190),0,time*7+p.phase);
  ellipse(x+5,y+13,r*1.02,r*.59,'#eee');ellipse(x,y,r,r*.58,'#fff');
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  // Door leaves rise above the ground plane and rotate with the axle.
  let bladeCount=4+Math.min(4,Math.floor(S.blade/2)),height=Math.max(15,r*.19);
  for(let i=0;i<bladeCount;i++){
-  let a=angle+i*Math.PI*2/bladeCount, ex=x+Math.cos(a)*r*.9,ey=y+Math.sin(a)*r*.52;
-  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(ex,ey);ctx.lineTo(ex,ey-height); 
-  if(S.blade>=3){let bend=(S.blade>=6?.32:.18)*r;ctx.quadraticCurveTo(x+(ex-x)*.45-Math.sin(a)*bend,y+(ey-y)*.45-Math.cos(a)*bend*.4-height,x,y-height)}
-  else ctx.lineTo(x,y-height);
+  let a=angle+i*Math.PI*2/bladeCount,points=bladePoints();
+  ctx.beginPath();points.forEach((q,j)=>{let px=x+(q.x*Math.cos(a)-q.y*Math.sin(a))*r,py=y+(q.x*Math.sin(a)+q.y*Math.cos(a))*r*.58;if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)});
+  for(let j=points.length-1;j>=0;j--){let q=points[j];ctx.lineTo(x+(q.x*Math.cos(a)-q.y*Math.sin(a))*r,y+(q.x*Math.sin(a)+q.y*Math.cos(a))*r*.58-height)}
   ctx.closePath();ctx.fillStyle='#171717';ctx.fill();
  }
- for(let p of travelers){let tx=x+p.x*r,ty=y+p.y*r;person(tx,ty,Math.max(.42,r/190),0,time*7+p.phase)}
+ for(let p of people)if(p.state==='inside')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/190),0,time*7+p.phase)
  ellipse(x,y-height*.25,7,4,'#fff','#111',1.5);ctx.fillStyle='#eee';ctx.fillRect(x-5,y-height*.75,10,height*.5);line(x-5,y-height*.75,x-5,y-height*.25,1);line(x+5,y-height*.75,x+5,y-height*.25,1);ellipse(x,y-height*.75,5,3,'#fff','#111',1.2);
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
  for(let v of vehicles){
@@ -136,36 +192,99 @@ function draw(){
    ellipse(-length/2+12,12,4,4,'#111');ellipse(length/2-12,12,4,4,'#111');
   }ctx.restore();
  }
- for(let p of flung)person(x+p.x*r,y+p.y*r,Math.max(.42,r/190),p.rot,0);
+ for(let p of people)if(p.state==='exit'||p.state==='flying')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/190),p.rot||0,time*7+p.phase);
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(p.x-13,p.y-13,36,20,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='bold 11px system-ui';ctx.fillText(p.text,p.x-8,p.y+1)}ctx.globalAlpha=1;
 }
-function admit(n){
- n=Math.min(Math.floor(queue),n);if(!S.ended)n=Math.min(n,Math.max(0,HUMANITY-S.total));if(n<=0)return;queue-=n;S.total+=n;
- let income=n*(1+S.fee)*(1+S.rebirth*.1);S.money+=income;
+function admit(n){n=Math.min(Math.floor(queue),n);if(n<=0)return;queue-=n;awardAdmission(n)}
+function awardAdmission(n){
+ if(!S.ended)n=Math.min(n,Math.max(0,HUMANITY-S.total));if(n<=0)return;S.total+=n;
+ let siteBonus=S.meta.site==='luxury'?1.8:S.meta.site==='airport'?1.5:1;let income=n*(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*siteBonus;S.money+=income;
  let g=geo();if(Math.random()<.45)particles.push({x:g.x+(Math.random()-.5)*g.r,y:g.y-g.r*.45,text:'+'+fmt(income),life:1});
- if(travelers.length<100)travelers.push({x:-.55,y:.42,phase:Math.random()*6});
- if(S.total>=HUMANITY&&!S.ended){S.ended=true;paused=true;save();$('#endingModal').classList.add('open')}
+ if(S.total>=HUMANITY&&!S.ended){S.ended=true;paused=true;if(!S.meta.records.some(r=>r.branch===S.meta.branch)){S.meta.points++;S.meta.records.push({branch:S.meta.branch,site:S.meta.site,seconds:S.runSeconds,upgrades:S.upgradesBought,flung:S.flungTotal})}showRecord();save();$('#endingModal').classList.add('open')}
 }
+
+// Visitors are physical circles in the unprojected floor plane. Rendering merely
+// projects this same simulation onto the isometric scene.
+function bladePoints(){let curve=S.blade>=6?.9:S.blade>=3?.5:0,segments=curve?6:1;return Array.from({length:segments+1},(_,i)=>{let t=i/segments;return {x:.9*t,y:curve*t*(1-t)}})}
+const ENTRY={x:-.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
+function normalizeAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
+function openingAngle(p,dir){return Math.abs(normalizeAngle(Math.atan2(p.y,p.x)-Math.atan2(dir.y,dir.x)))<.38}
+function spawnVisitor(){
+ if(queue<1||people.length>=180)return false;
+ let group=Math.pow(2,Math.min(S.group,20));
+ let weight=Math.min(Math.floor(queue),Math.max(1,Math.ceil(queue/80)),group);
+ queue-=weight;
+ let lane=(Math.random()-.5)*.35,dist=1.5+Math.random()*.9;
+ people.push({state:'approach',x:ENTRY.x*dist+ENTRY.y*lane,y:ENTRY.y*dist-ENTRY.x*lane,weight,phase:Math.random()*6,turn:0,collisions:0});
+ return true;
+}
+function startFlying(p,omega){
+ p.state='flying';p.flight=0;p.rot=0;
+ let rad=Math.hypot(p.x,p.y)||1;
+ p.vx=-p.y/rad*(1.1+omega*.12)+ENTRY.x*.4;p.vy=p.x/rad*(1.1+omega*.12)+ENTRY.y*.4;
+ fling+=p.weight;S.flungTotal+=p.weight;flingTimer=2;
+}
+function simulateCrowd(dt,startAngle,omega){
+ spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2));
+ while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
+ const shape=bladePoints(),count=4+Math.min(4,Math.floor(S.blade/2));
+ let steps=Math.max(1,Math.ceil(Math.abs(omega)*dt/.045)), sub=dt/steps;
+ for(let step=0;step<steps;step++){
+  let a0=startAngle+omega*sub*step, a1=a0+omega*sub;
+  for(let p of people){
+   if(p.state==='approach'){
+    let tx=ENTRY.x*.88,ty=ENTRY.y*.88,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=1.5*sub;
+    if(d<=move){p.x=tx;p.y=ty;p.state='inside';p.turn=0}else{p.x+=dx/d*move;p.y+=dy/d*move}
+   }else if(p.state==='inside'){
+    let ox=p.x,oy=p.y,tx=EXIT.x*1.18,ty=EXIT.y*1.18,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy)||1;
+    // Guests walk towards the exit only while the revolving door moves.
+    let walk=Math.min(.45,omega*.22)*sub, radius0=Math.hypot(p.x,p.y)||1, outward=Math.min(.24,omega*.32)*sub;
+    p.x+=dx/d*walk+p.x/radius0*outward;p.y+=dy/d*walk+p.y/radius0*outward;p.turn+=Math.abs(omega)*sub;
+    for(let i=0;i<count;i++){
+     let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count;
+     let co=Math.cos(oldA),so=Math.sin(oldA),cn=Math.cos(newA),sn=Math.sin(newA);
+     let oldX=co*ox+so*oy,oldY=-so*ox+co*oy;
+     for(let j=0;j<shape.length-1;j++){
+      let A=shape[j],B=shape[j+1],vx=B.x-A.x,vy=B.y-A.y,len=Math.hypot(vx,vy),ux=vx/len,uy=vy/len;
+      let localX=cn*p.x+sn*p.y,localY=-sn*p.x+cn*p.y;
+      let oldSide=ux*(oldY-A.y)-uy*(oldX-A.x),newSide=ux*(localY-A.y)-uy*(localX-A.x);
+      let oldAlong=ux*(oldX-A.x)+uy*(oldY-A.y),along=ux*(localX-A.x)+uy*(localY-A.y);
+      if(Math.max(along,oldAlong)>-PERSON_RADIUS && Math.min(along,oldAlong)<len+PERSON_RADIUS && (oldSide*newSide<0||Math.abs(newSide)<PERSON_RADIUS)){
+       let side=oldSide>=0?1:-1,correction=side*PERSON_RADIUS-newSide;
+       localX+=-uy*correction;localY+=ux*correction;
+       p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;p.collisions++;
+       if(omega>9&&Math.random()<sub*(omega-8)*.7){startFlying(p,omega);break}
+      }
+     }
+     if(p.state!=='inside')break;
+    }
+    if(p.state!=='inside')continue;
+    let radius=Math.hypot(p.x,p.y);
+    let atExit=openingAngle(p,EXIT)&&p.turn>1.3;
+    if(radius>1.02&&atExit){p.state='exit';awardAdmission(p.weight);if(S.ended&&paused)return}
+    else if(radius>(atExit?1.02:.88)){let limit=atExit?1.02:.88;p.x*=limit/radius;p.y*=limit/radius}
+   }else if(p.state==='exit'){
+    p.x+=EXIT.x*sub*.9;p.y+=EXIT.y*sub*.9;if(Math.hypot(p.x,p.y)>3)p.state='done';
+   }else if(p.state==='flying'){
+    p.flight+=sub;p.x+=p.vx*sub;p.y+=p.vy*sub;p.vy+=1.2*sub;p.rot+=sub*8;
+    if(p.flight>1.5){queue+=p.weight;p.state='done'}
+   }
+  }
+ }
+ people=people.filter(p=>p.state!=='done');
+}
+
 function tick(now){
  let dt=Math.min(.05,(now-last)/1000);last=now;
  if(!paused){
-  time+=dt;if(space)speed=Math.min(16,speed+dt*(3+S.gear*.3));
-  let target=Math.min(10,S.auto*.32);speed+=(target-speed)*Math.min(1,dt*.25);angle+=speed*dt;
-  queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45))));
+  time+=dt;S.runSeconds+=dt;if(space)speed=Math.min(16,speed+dt*(3+S.gear*.3)*manualMultiplier());
+  let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)));speed+=(target-speed)*Math.min(1,dt*.25);angle+=speed*dt;
+  let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+perk('regulars')*.25)*(1+contract('promotion')*.25)*siteWalk);
   transportClock+=dt;if(transportClock>=12){transportClock-=12;
    for(let route of [{id:'bus',amount:25},{id:'train',amount:200},{id:'plane',amount:1500}])if(S[route.id]>0){let n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45));queue=Math.min(1e10,queue+n);vehicles.push({type:route.id,t:0});say((route.id==='bus'?'公交车':route.id==='train'?'列车':'飞机')+'带来了 '+fmt(n)+' 位访客')}
   }
   vehicles=vehicles.filter(v=>v.t<8);for(let v of vehicles)v.t+=dt;
-  credit+=speed*dt/(Math.PI*2)*(2+S.door)*Math.pow(2,Math.min(S.group,20));
-  if(queue<1)credit=Math.min(credit,1);
-  if(credit>=1&&queue>=1){let n=Math.min(Math.floor(credit),Math.floor(queue));credit-=n;admit(n)}
-  // A fast door throws a portion of the waiting crowd out and they return to the queue.
-  if(speed>9&&queue>=1&&Math.random()<dt*(speed-8)*.9){
-   let n=Math.min(Math.floor(queue),Math.max(1,Math.floor((speed-8)*(1+S.door)*.2)));queue-=n;fling+=n;flingTimer=2;
-   if(flung.length<60)flung.push({x:-.5,y:.3,vx:-.8-Math.random(),vy:-.8-Math.random(),rot:0,t:0,n});else queue+=n;
-  }
-  travelers=travelers.filter(p=>p.x<3);for(let p of travelers){p.x+=dt*.9;p.y-=dt*.52}
-  flung=flung.filter(p=>{if(p.t>2){queue+=p.n;return false}return true});for(let p of flung){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*1.7;p.rot+=dt*8}
+  simulateCrowd(dt,angle-speed*dt,speed);
   particles=particles.filter(p=>p.life>0);for(let p of particles){p.y-=dt*25;p.life-=dt}
   if(flingTimer>0){flingTimer-=dt;if(flingTimer<=0)fling=0}
   ui+=dt;if(ui>.3){rate=(S.total-lastTotal)/ui*60;lastTotal=S.total;ui=0;renderUI()}draw();

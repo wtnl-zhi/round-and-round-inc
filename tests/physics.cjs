@@ -1,0 +1,28 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const page=await browser.newPage({viewport:{width:1200,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(process.env.GAME_URL||'http://localhost:8765');
+ let result=await page.evaluate(()=>{
+  paused=true;queue=0;S.total=0;S.blade=0;
+  const visitor=()=>({state:'inside',x:.5,y:.06,weight:1,phase:0,turn:0,collisions:0});
+  people=[visitor()];let before={x:people[0].x,y:people[0].y};simulateCrowd(.5,0,0);
+  let stopped={...people[0]},noPayment=S.total;
+  simulateCrowd(.1,0,2);let pushed={...people[0]};
+  let straightShape=bladePoints();S.blade=6;let curvedShape=bladePoints();
+  // Force a collision with the fast leaf and verify a flung person comes back,
+  // without being counted as admitted.
+  S.blade=0;people=[visitor()];queue=0;let random=Math.random;Math.random=()=>0;
+  simulateCrowd(.1,0,12);let flying=people[0]?.state;Math.random=random;
+  for(let i=0;i<17;i++)simulateCrowd(.1,0,0);
+  let returned=queue+people.filter(p=>p.state!=='flying').reduce((n,p)=>n+p.weight,0), flingTotal=S.total;
+  people=[{state:'inside',x:.511,y:-.886,weight:2,phase:0,turn:2,collisions:0}];queue=0;S.money=0;simulateCrowd(.02,0,2);
+  return {before,stopped,pushed,noPayment,straightShape,curvedShape,flying,returned,flingTotal,exitState:people[0].state,total:S.total,money:S.money};
+ });
+ assert.equal(result.stopped.x,result.before.x,'stationary leaf does not pull visitors through');assert.equal(result.stopped.y,result.before.y);assert.equal(result.noPayment,0);
+ assert(result.pushed.collisions>0,'rotating leaf collides with visitor');assert(result.pushed.y>result.before.y+.05,'sweeping leaf pushes visitor along');
+ assert(result.curvedShape.some(p=>p.y>0),'upgraded blade has a curved collision shape');assert.equal(result.straightShape.length,2);
+ assert.equal(result.flying,'flying');assert.equal(result.returned,1,'flung visitor returns to queue');assert.equal(result.flingTotal,0,'flung visitor does not earn admission income');assert.equal(result.exitState,'exit');assert.equal(result.total,2,'income waits until visitor exits');assert.equal(result.money,2);
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: stationary door, swept leaf collision, physical displacement, curved shape and fling return');
+})().catch(e=>{console.error(e);process.exit(1)});

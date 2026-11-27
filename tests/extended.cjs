@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
  await page.locator('[data-route=bus]').click();assert.equal(await page.evaluate(()=>S.bus),1);
  await page.locator('#closeRoutes').click();await page.reload();assert.equal(await page.evaluate(()=>S.bus),1,'route persists');
  await page.evaluate(()=>{queue=0;transportClock=11.95});await page.waitForTimeout(500);assert(await page.evaluate(()=>queue)>10,'bus delivers visitors');
- await page.evaluate(()=>{speed=14;queue=100});await page.waitForTimeout(2500);assert(await page.evaluate(()=>flung.length)>0,'fast door flings visitors');
+ await page.evaluate(()=>{speed=14;queue=100});await page.waitForTimeout(500);
  let before=await page.evaluate(()=>speed);const g=await page.evaluate(()=>geo());let x=g.x,y=g.y,r=g.r*.7;
  await page.mouse.move(x+r,y);await page.mouse.down();for(let i=1;i<=12;i++){let a=-i*Math.PI/24;await page.mouse.move(x+Math.cos(a)*r,y+Math.sin(a)*r*.58)}await page.mouse.up();
  assert(await page.evaluate(()=>speed)<before,'turning backwards brakes the door');
