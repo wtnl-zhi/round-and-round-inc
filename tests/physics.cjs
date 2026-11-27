@@ -17,7 +17,7 @@ const assert=require('node:assert/strict');
   simulateCrowd(.1,0,12);let flying=people[0]?.state;Math.random=random;
   for(let i=0;i<17;i++)simulateCrowd(.1,0,0);
   let returned=queue+people.filter(p=>p.state!=='flying').reduce((n,p)=>n+p.weight,0), flingTotal=S.total;
-  people=[{state:'inside',x:.511,y:-.886,weight:2,phase:0,turn:2,collisions:0}];queue=0;S.money=0;simulateCrowd(.02,0,2);
+  people=[{state:'inside',x:.511,y:-.886,weight:2,phase:0,turn:2,collisions:0}];queue=0;S.money=0;fling=0;flingTimer=0;simulateCrowd(.02,0,2);
   return {before,stopped,pushed,noPayment,straightShape,curvedShape,flying,returned,flingTotal,exitState:people[0].state,total:S.total,money:S.money};
  });
  assert.equal(result.stopped.x,result.before.x,'stationary leaf does not pull visitors through');assert.equal(result.stopped.y,result.before.y);assert.equal(result.noPayment,0);

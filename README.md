@@ -2,8 +2,8 @@
 
 一款受《Round and Round Inc.》启发的浏览器增量游戏。拖动旋转门画圈、按住旋转门或按住空格键，接待访客、赚取收入并购买升级；进度保存在当前浏览器。支持触屏、数字键 1–8 和暂停。
 
-当前版本包含与旋转门叶片碰撞并被推动、会相互挤压的小人、甩飞后返回队伍、通过出口后结算收入、自动驱动、飞轮储能、吸客装置、交通路线、随门体升级变化的场景和远处队列、重新开业强化、加盟合同、三个分店场景，以及高峰、节庆、快递、团体和广告气球事件。为控制浏览器性能，门附近最多同时模拟 180 名可见访客，人数较多时一个模拟访客可代表一组实际访客；远处的点阵表示等待队列，靠近门后才进入碰撞模拟。游戏机制和数值为独立实现，并非原作的完整复刻；完整人群规模、更多特殊访客、原作的全部合同与结局等内容仍有差距。
+当前版本包含与旋转门叶片碰撞并被推动、会相互挤压的小人、甩飞后返回队伍、连击收入加成、通过出口后结算收入、自动驱动、飞轮储能、吸客装置、车辆到站卸客、交通路线、随门体升级变化的场景和远处队列、重新开业强化、加盟合同、三个分店场景，以及高峰、节庆、快递、团体和广告气球事件。为控制浏览器性能，门附近最多同时模拟 180 名可见访客，人数较多时一个模拟访客可代表一组实际访客；远处的点阵表示等待队列，靠近门后才进入碰撞模拟。游戏机制和数值为独立实现，并非原作的完整复刻；完整人群规模、更多特殊访客、原作的全部合同与结局等内容仍有差距。
 
-运行：在项目目录执行 `python3 -m http.server 8765`，打开 <http://localhost:8765>。自动测试需安装 Playwright 和 Chromium，依次运行 `node tests/smoke.cjs`、`node tests/extended.cjs`、`node tests/physics.cjs`、`node tests/manual-crowd.cjs`、`node tests/progression.cjs`、`node tests/events.cjs`、`node tests/stages.cjs` 和 `node tests/flywheel.cjs`。
+运行：在项目目录执行 `python3 -m http.server 8765`，打开 <http://localhost:8765>。自动测试需安装 Playwright 和 Chromium，依次运行 `node tests/smoke.cjs`、`node tests/extended.cjs`、`node tests/physics.cjs`、`node tests/manual-crowd.cjs`、`node tests/progression.cjs`、`node tests/events.cjs`、`node tests/stages.cjs`、`node tests/flywheel.cjs` 和 `node tests/transit-combo.cjs`。
 
 参考：[Steam 官方页面](https://store.steampowered.com/app/5455960/Round_and_Round_Inc/)；[官方截图与预告](https://steamdb.info/app/5455960/screenshots/)。本项目未使用原作素材。

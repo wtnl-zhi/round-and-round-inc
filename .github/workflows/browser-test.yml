@@ -19,3 +19,4 @@ jobs:
       - run: node tests/events.cjs
       - run: node tests/stages.cjs
       - run: node tests/flywheel.cjs
+      - run: node tests/transit-combo.cjs
