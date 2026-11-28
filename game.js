@@ -359,7 +359,7 @@ function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false,species=''){
  if(suitcase)drawSuitcase(8,-3,.7,Math.sin(walk)*.08);
  ctx.restore();
 }
-function guestScale(p,r,min=.4){return Math.max(min,r/120)*(p.special==='giant'?2.2:1)}
+function guestScale(p,r){return .42*settings.zoom*(p.special==='giant'?2.2:1)}
 function guestLift(p,r){return Math.max(0,p.jump||0)*r*.58}
 function wallSegment(x1,y1,x2,y2,height,detail=0){
  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x2,y2+height);ctx.lineTo(x1,y1+height);ctx.closePath();ctx.fillStyle='#e9e9e9';ctx.shadowColor='#0003';ctx.shadowBlur=8;ctx.shadowOffsetY=5;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.lineWidth=1.5;ctx.strokeStyle='#111';ctx.stroke();
@@ -556,7 +556,7 @@ const crowdSprites=Array.from({length:4},(_,frame)=>{
  return sprite;
 });
 function drawCrowdSprite(x,y,scale,phase){
- let sprite=crowdSprites[Math.floor((time*7+phase)/(Math.PI/2))&3],w=12*scale,h=26*scale;ctx.drawImage(sprite,x-w/2,y-h+2*scale,w,h);
+ let sprite=crowdSprites[Math.floor((time*7+phase)/(Math.PI/2))&3],w=5*scale,h=11*scale;ctx.drawImage(sprite,x-w/2,y-h+2*scale,w,h);
 }
 const crowdFieldProfiles=Array.from({length:3},(_,profile)=>Array.from({length:9},(_,i)=>crowdNoise(83000+profile*1009+i*2)));
 function crowdFieldWave(flow,profile){let p=Math.max(0,Math.min(1,flow))*8,i=Math.min(7,Math.floor(p)),t=p-i;t=t*t*(3-2*t);let v=crowdFieldProfiles[profile];return v[i]+(v[i+1]-v[i])*t}
@@ -565,7 +565,7 @@ function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0){
   let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*2.8+(outward?1:-1)*time*.06+4800)%2.8)/2.8;
   let spread=.12+flow*.95,along=1.05+flow*2.3,side=(p.v-.5)*2*spread+Math.sin(flow*8.4+p.phase)*.025;
   let px=x+r*(direction.x*along+direction.y*side)+Math.sin(time*1.5+p.phase)*.6,py=y+r*.58*(direction.y*along-direction.x*side);
-  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,1-flow*.38,0,time*7+p.phase);
+  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,Math.max(.38,.42*(1-flow*.38)),0,time*7+p.phase);
  }
 }
 function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
@@ -588,7 +588,7 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
  if(count<=120){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed);return}
  let {gl,program,uniforms:u}=crowdRenderer;gl.useProgram(program);
  gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
- gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*19);gl.uniform1ui(u.u_seed,seed);
+ gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*9.5);gl.uniform1ui(u.u_seed,seed);
  gl.drawArraysInstanced(gl.POINTS,0,1,count);
 }
 function drawWaitingCrowd(x,y,r){
@@ -633,7 +633,7 @@ function draw(){
  if(S.meta.site==='main'&&stage.level>=4){drawSubwayEntrance(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawSubwayEntrance(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  else if(S.meta.site==='airport'&&detail>=2){drawStation(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawStation(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  // Draw actual simulated visitors approaching the entrance.
- for(let p of people)if(p.state==='approach'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.38),0,time*7+p.phase,p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
+ for(let p of people)if(p.state==='approach'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r),0,time*7+p.phase,p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  ellipse(x+5,y+13,r*1.02,r*.59,'#eee');ellipse(x,y,r,r*.58,'#fff');
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  // Door leaves rise above the ground plane and rotate with the axle.
@@ -646,7 +646,7 @@ function draw(){
   ctx.closePath();ctx.fillStyle='#333';ctx.shadowColor='#0004';ctx.shadowBlur=4;ctx.shadowOffsetY=3;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
   ctx.beginPath();projected.forEach((q,j)=>{if(j===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)});ctx.closePath();ctx.fillStyle='#111';ctx.strokeStyle='#080808';ctx.lineWidth=1.4;ctx.fill();ctx.stroke();ctx.restore();
  }
- for(let p of people)if(p.state==='inside'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.42),0,time*7+p.phase,p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
+ for(let p of people)if(p.state==='inside'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r),0,time*7+p.phase,p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
  for(let load of deliveryLoads)drawDeliveryLoad(x+load.x*r,y+load.y*r*.58,Math.max(1,r/100),load.rot);
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
  drawHub(x,y,r,bladeCount);

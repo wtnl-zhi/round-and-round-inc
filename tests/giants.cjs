@@ -14,7 +14,7 @@ const assert=require('node:assert/strict');
  });assert.deepEqual(probability,{base:false,invitation:true,contract:true},'invitation perk and Giant Regulars contract raise visitor odds');
  const physics=await page.evaluate(()=>{
   paused=true;queue=0;specialQueue=[];S.blade=0;S.total=0;S.money=0;S.fee=0;S.rebirth=0;S.meta.perks={};S.meta.contracts={};S.meta.site='main';rate=0;manualCranking=false;flingTimer=0;groundShake=0;
-  let giant={state:'inside',x:-.2,y:.1,weight:1,phase:0,turn:0,collisions:0,special:'giant',bodyRadius:.15,stepClock:.47,jump:0};let neighbour={state:'inside',x:-.2,y:.4,weight:1,phase:0,turn:0,collisions:0,special:'',bodyRadius:PERSON_RADIUS};people=[giant,neighbour];simulateCrowd(.03,0,.5);let stomp={shake:groundShake,jump:people[1]?.jump||0,giantScale:guestScale(giant,80),personScale:guestScale(neighbour,80)};
+  let giant={state:'inside',x:-.2,y:.1,weight:1,phase:0,turn:0,collisions:0,special:'giant',bodyRadius:.15,stepClock:.47,jump:0};let neighbour={state:'inside',x:-.2,y:.4,weight:1,phase:0,turn:0,collisions:0,special:'',bodyRadius:PERSON_RADIUS};people=[giant,neighbour];simulateCrowd(.03,0,.5);let stomp={shake:groundShake,jump:people[1]?.jump||0,giantScale:guestScale(giant,80),personScale:guestScale(neighbour,80),largeDoorScale:guestScale(neighbour,300)};
   let freshGiant=(x,y)=>({...giant,x,y,stepClock:0,collisions:0,turn:0,doorBlade:null,doorLocalX:null,doorLocalY:null,exitReady:false});
   people=[freshGiant(.5,.06)];simulateCrowd(.016,0,2);let contact={collisions:people[0].collisions,x:people[0].x,y:people[0].y,attached:Number.isInteger(people[0].doorBlade)};
   people=[freshGiant(.5,.06)];manualCranking=false;simulateCrowd(.1,0,1);let automaticPace=people[0].turn;
@@ -22,7 +22,7 @@ const assert=require('node:assert/strict');
   S.total=0;S.money=0;rate=120;people=[];festivalTime=0;flingTimer=0;awardAdmission(1,{special:'giant'});let bonus=S.money;
   return {stomp,contact,automaticPace,handPace,bonus};
  });
- assert(physics.stomp.shake>0,'giant footsteps shake the scene');assert(physics.stomp.jump>.05,'nearby guests jump at each footstep');assert(physics.stomp.giantScale>physics.stomp.personScale,'giant keeps its full silhouette scale');
+ assert(physics.stomp.shake>0,'giant footsteps shake the scene');assert(physics.stomp.jump>.05,'nearby guests jump at each footstep');assert(physics.stomp.giantScale>physics.stomp.personScale,'giant keeps its full silhouette scale');assert.equal(physics.stomp.largeDoorScale,physics.stomp.personScale,'regular guest size remains stable as the door grows');assert.equal(physics.stomp.personScale,.42,'regular guests stay at the reference scale at default zoom');
  assert(physics.contact.collisions>0&&physics.contact.attached,'giant has a larger collision body and rides the door leaf');assert(physics.automaticPace<.1,'a giant moves through the door at its slower pace');assert(physics.handPace>physics.automaticPace,'hand-turning pushes the giant through faster');assert.equal(physics.bonus,361,'a giant pays three minutes of the current admission income');
  assert.deepEqual(errors,[]);await browser.close();console.log('PASS: second-branch giants, stomp reaction, heavy collisions, hand-turn pace, invitations and multi-minute earnings');
 })().catch(e=>{console.error(e);process.exit(1)});
