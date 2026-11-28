@@ -27,19 +27,29 @@ const assert=require('node:assert/strict');
    if(previousState==='approach'&&p.state==='inside'&&Number.isInteger(p.doorBlade)&&p.collisions>0)caughtAtEntry=true;
    if(Number.isInteger(p.doorBlade)){if(!firstCarry)firstCarry={x:p.x,y:p.y};else carryDistance=Math.max(carryDistance,Math.hypot(p.x-firstCarry.x,p.y-firstCarry.y))}
   }
-  let standingWalk=guestWalkPhase({state:'inside',phase:0}),leavingWalk=guestWalkPhase({state:'inside',exitReady:true,phase:0});
-  return {before,stopped,pushed,carryBefore,noPayment,profiles,bladeNames,initialShape,curvedShape,bladeVolume,flying,returned,flingTotal,exitState,total:payoutTotal,money:payoutMoney,caughtAtEntry,firstCarry,carryDistance,standingWalk,leavingWalk};
+  let standingWalk=guestWalkPhase({state:'inside',phase:0}),leavingWalk=guestWalkPhase({state:'inside',exitReady:true,phase:0}),walkingScale=guestScale({state:'approach'},100),carriedScale=guestScale({state:'inside',doorBlade:0},100);
+  return {before,stopped,pushed,carryBefore,noPayment,profiles,bladeNames,initialShape,curvedShape,bladeVolume,flying,returned,flingTotal,exitState,total:payoutTotal,money:payoutMoney,caughtAtEntry,firstCarry,carryDistance,standingWalk,leavingWalk,walkingScale,carriedScale};
  });
  assert.equal(result.stopped.x,result.before.x,'stationary leaf does not pull visitors through');assert.equal(result.stopped.y,result.before.y);assert.equal(result.noPayment,0);
  assert(result.pushed.collisions>0,'rotating leaf collides with visitor');assert(result.pushed.doorBlade===0,'visitor remains attached to the leaf after contact');assert(result.pushed.y>result.carryBefore.y+.02,'sweeping leaf carries visitor along');
  assert(Math.atan2(result.pushed.y,result.pushed.x)-Math.atan2(result.carryBefore.y,result.carryBefore.x)>.15,'visitor is carried around the door with its rotation');
  assert.equal(await page.evaluate(()=>doorBladeCount()),4,'the opening door has four straight physical leaves');
+ const riderVisibility=await page.evaluate(()=>{
+  paused=true;S.blade=0;angle=0;people=[];draw();
+  const {x,y,r}=geo(),px=x+.52*r,py=y+.02*r*.58,box={x:Math.floor(px-11),y:Math.floor(py-24),w:23,h:34},ctx=canvas.getContext('2d');
+  const before=ctx.getImageData(box.x,box.y,box.w,box.h).data;
+  people=[{state:'inside',x:.52,y:.02,weight:1,phase:0,turn:0,collisions:1,special:'',species:'',bodyRadius:PERSON_RADIUS,doorBlade:0,doorLocalX:.52,doorLocalY:.02}];draw();
+  const after=ctx.getImageData(box.x,box.y,box.w,box.h).data;let changed=0;
+  for(let i=0;i<after.length;i+=4)if(Math.abs(after[i]-before[i])+Math.abs(after[i+1]-before[i+1])+Math.abs(after[i+2]-before[i+2])>60)changed++;
+  return changed;
+ });
+ assert(riderVisibility>50,'an attached passenger is visibly rendered in the door scene');
  assert.deepEqual(result.bladeNames,['直叶','铲斗叶','叶轮叶','螺旋叶','涡轮叶']);
  assert(result.initialShape.every(p=>Math.abs(p.y)<1e-12),'the opening door starts with straight leaves');
  for(let i=0;i<result.profiles.length-1;i++)assert.notDeepEqual(result.profiles[i],result.profiles[i+1],`blade profiles ${i} and ${i+1} have different physical geometry`);
  assert(result.curvedShape.some(p=>p.y>0),'upgraded blade has a curved collision shape');
  assert(result.bladeVolume>.11,'the rendered blade has a matching physical collision width');
- assert(result.caughtAtEntry,'a visitor hit while approaching is immediately attached to the moving blade');assert(result.firstCarry,'a normally walking visitor attaches to a leaf when hit');assert(result.carryDistance>.2,'an attached visitor is physically carried around with the leaf');assert.equal(result.standingWalk,0,'passengers stop walking while the door carries them');assert(result.leavingWalk>0,'visitors resume walking after reaching the exit');
+ assert(result.caughtAtEntry,'a visitor hit while approaching is immediately attached to the moving blade');assert(result.firstCarry,'a normally walking visitor attaches to a leaf when hit');assert(result.carryDistance>.2,'an attached visitor is physically carried around with the leaf');assert(result.carriedScale>result.walkingScale,'carried passengers are visually distinct while riding the door');assert.equal(result.standingWalk,0,'passengers stop walking while the door carries them');assert(result.leavingWalk>0,'visitors resume walking after reaching the exit');
  assert.equal(result.flying,'flying');assert.equal(result.returned,1,'flung visitor returns to queue');assert.equal(result.flingTotal,0,'flung visitor does not earn admission income');assert.equal(result.exitState,'exit');assert.equal(result.total,2,'income waits until visitor exits');assert.equal(result.money,2);
  assert.deepEqual(errors,[]);await browser.close();console.log('PASS: entrance blocking, passenger carry, five blade profiles, collision geometry and fling return');
 })().catch(e=>{console.error(e);process.exit(1)});
