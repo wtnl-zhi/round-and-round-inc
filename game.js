@@ -224,7 +224,7 @@ function routeLabel(id){
  return siteRouteInfo[S.meta.site]?.[id]?.[0]||routes.find(r=>r.id===id)?.name||id;
 }
 function routePassengerCount(route){
- let routeBonus=(1+.357*Math.min(perk('busRoutes'),3))*(1+contract('promotion')*.25),n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45))*routeBonus;
+ let routeBonus=(1+.357*Math.min(perk('busRoutes'),3))*(contract('busRoutes')?1.357:1)*(1+contract('promotion')*.25),n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45))*routeBonus;
  return S.meta.site==='luxury'&&route.id==='plane'?Math.min(10,Math.max(3,Math.round(n))):n;
 }
 function openRoutes(){paused=true;clearManualInput();$('#routesModal').classList.add('open');renderRoutes()}
@@ -287,6 +287,8 @@ const contractDefs=[
  {id:'expansionCelebration',name:'扩建庆典',desc:'每次扩建后 1 分钟内来客增加 60%',terms:'扩建 → 来客',icon:'⛶'},
  {id:'gearGuild',name:'齿轮联盟',desc:'每次购买齿轮，本轮宣传升级便宜 10%；最多减半',terms:'齿轮 → 宣传',icon:'⚙'},
  {id:'busCompany',name:'公交公司合作',desc:'宣传 Lv.1 即可开通路线；公交乘客入场费 +30%',terms:'宣传 → 公交',icon:'◖'},
+ {id:'regulars',name:'常客',desc:'开业时步行、公交、火车和飞机路线均升至 Lv.2',terms:'常客 → 四条路线',icon:'♟'},
+ {id:'busRoutes',name:'公交线路',desc:'所有访客路线带来的人数增加 35.7%',terms:'路线 → 来客',icon:'›'},
  {id:'handsOn',name:'亲力亲为',desc:'手动旋转更有力'},
  {id:'handsOff',name:'自动经营',desc:'自动驱动转速提高'},
  {id:'opening',name:'盛大开业',desc:'开业时获得启动资金'},
@@ -315,7 +317,7 @@ function renderWorkshop(){
 }
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
- S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;S.promotion=perk('regulars')?2:0;if(perk('regulars'))S.bus=S.train=S.plane=2;
+ S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;let regularStart=perk('regulars')||contract('regulars');S.promotion=regularStart?2:0;if(regularStart)S.bus=S.train=S.plane=2;
  queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.prizePending=null;prizeAnimation=null;$('#prizeOverlay')?.classList.remove('open','spinning','result');S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;S.meta.autoOnlySeconds=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;unlockAchievement('reopen',true);if(meta.fastRunPending>=1)unlockAchievement('threeMinuteShop',true);if(meta.fastRunPending>=2)unlockAchievement('oneMinuteShop',true);meta.fastRunPending=0;checkGameAchievements(true);resetRun(meta);save();renderUI();renderWorkshop()};
