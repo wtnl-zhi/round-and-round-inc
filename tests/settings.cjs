@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
  const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
- const initialRadius=await page.evaluate(()=>geo().r);await page.locator('#pause').click();await page.locator('#settingsButton').click();assert(await page.locator('#settingsModal').isVisible());
+ const initialRadius=await page.evaluate(()=>geo().r);await page.locator('#pause').click();await page.locator('#settingsButton').click();assert(await page.locator('#settingsModal').isVisible());assert.equal(await page.locator('#crowdLimit').inputValue(),'800','reference-like crowd density is selected by default');
  assert.equal(await page.locator('#rotationAssist').isChecked(),true,'rotation assist is enabled by default');await page.locator('#rotationAssist').uncheck();const light=await page.screenshot();await page.selectOption('#themeSelect','dark');const dark=await page.screenshot();assert.notDeepEqual(dark,light,'dark theme changes the rendered appearance');assert.match(await page.locator('body').evaluate(e=>getComputedStyle(e).filter),/invert\(1\)/);
  await page.locator('#brightness').fill('80');assert.equal(await page.locator('#brightnessValue').innerText(),'80%');
  await page.locator('#zoom').fill('130');assert.equal(await page.locator('#zoomValue').innerText(),'130%');assert(Math.abs(await page.evaluate(()=>geo().r)-initialRadius*1.3)<1e-7);
