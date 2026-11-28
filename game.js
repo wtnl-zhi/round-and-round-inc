@@ -7,7 +7,7 @@ const GROUND_Y_SCALE=1;
 const SETTINGS_KEY='rounddoor-settings-v1';
 const crowdLimits=[60,120,180,300,480,800,1200,1500,2000,5000,10000,20000,100000,200000,500000,1000000];
 const PHYSICAL_CROWD_CAP=10000;
-const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28};
+const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 try{
  const saved=JSON.parse(localStorage.getItem(SETTINGS_KEY));
@@ -19,15 +19,36 @@ try{
   if(typeof saved.rotationAssist==='boolean')settings.rotationAssist=saved.rotationAssist;
   if(typeof saved.followLastGuest==='boolean')settings.followLastGuest=saved.followLastGuest;
   if(Number.isFinite(saved.musicVolume))settings.musicVolume=Math.max(0,Math.min(100,saved.musicVolume));
+  if(Number.isFinite(saved.sfxVolume))settings.sfxVolume=Math.max(0,Math.min(100,saved.sfxVolume));
  }
 }catch(_){}
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch(_){}}
-let audioContext=null,musicMaster=null,musicTimer=0,musicUnlocked=false,musicStep=0;
+let audioContext=null,musicMaster=null,sfxMaster=null,musicTimer=0,musicUnlocked=false,musicStep=0;
+const sfxLastAt={till:-Infinity,crank:-Infinity,fling:-Infinity};
 function playMusicTone(frequency,duration,volume,type='sine'){
  if(!audioContext||audioContext.state!=='running')return;
  const now=audioContext.currentTime,osc=audioContext.createOscillator(),envelope=audioContext.createGain();
  osc.type=type;osc.frequency.setValueAtTime(frequency,now);envelope.gain.setValueAtTime(.0001,now);envelope.gain.exponentialRampToValueAtTime(volume,now+.045);envelope.gain.exponentialRampToValueAtTime(.0001,now+duration);osc.connect(envelope);envelope.connect(musicMaster);osc.start(now);osc.stop(now+duration+.02);
 }
+function playSfxTone(frequency,duration,volume,type='sine',delay=0,sweepTo=0){
+ if(!audioContext||!sfxMaster||settings.sfxVolume<=0||audioContext.state!=='running')return;
+ const start=audioContext.currentTime+delay,osc=audioContext.createOscillator(),envelope=audioContext.createGain();
+ osc.type=type;osc.frequency.setValueAtTime(frequency,start);if(sweepTo>0)osc.frequency.exponentialRampToValueAtTime(sweepTo,start+duration);
+ envelope.gain.setValueAtTime(.0001,start);envelope.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.008);envelope.gain.exponentialRampToValueAtTime(.0001,start+duration);
+ osc.connect(envelope);envelope.connect(sfxMaster);osc.start(start);osc.stop(start+duration+.02);
+}
+function sfxDensity(name,minInterval,fadeWindow){
+ if(!audioContext||settings.sfxVolume<=0||audioContext.state!=='running')return 0;
+ const now=audioContext.currentTime,elapsed=now-sfxLastAt[name];if(elapsed<minInterval)return 0;sfxLastAt[name]=now;
+ return Math.max(.12,Math.min(1,elapsed/fadeWindow));
+}
+function playTillChime(amount){
+ const density=sfxDensity('till',.045,.38);if(!density)return;
+ const root=620*Math.pow(2,Math.min(1,Math.log10(Math.max(1,amount))/5));
+ [1,1.25,1.5].forEach((ratio,index)=>playSfxTone(root*ratio,.16,.2*density,'triangle',index*.055));
+}
+function playCrankSfx(){const density=sfxDensity('crank',.075,.32);if(density)playSfxTone(310+S.gear*24,.045,.09*density,'square')}
+function playFlingSfx(weight){const density=sfxDensity('fling',.08,.4);if(density)playSfxTone(330+Math.min(8,Math.log2(Math.max(1,weight)))*30,.2,.13*density,'sawtooth',0,760)}
 function playMusicStep(){
  if(!audioContext||settings.musicVolume<=0||audioContext.state!=='running')return;
  const melody=[12,19,24,19,15,19,22,19,12,19,24,22,15,19,22,19],bass=[0,-5,-7,-3],root=110;
@@ -42,10 +63,11 @@ function updateMusicVolume(){
  if(settings.musicVolume<=0&&musicTimer){clearInterval(musicTimer);musicTimer=0}
  else if(settings.musicVolume>0&&musicUnlocked&&!musicTimer){playMusicStep();musicTimer=setInterval(playMusicStep,326)}
 }
+function updateSfxVolume(){if(!audioContext||!sfxMaster)return;const now=audioContext.currentTime;sfxMaster.gain.cancelScheduledValues(now);sfxMaster.gain.setTargetAtTime(settings.sfxVolume/100*.6,now,.04)}
 function unlockMusic(){
  musicUnlocked=true;
- if(!audioContext){let AudioContextClass=window.AudioContext||window.webkitAudioContext;if(!AudioContextClass)return;try{audioContext=new AudioContextClass();musicMaster=audioContext.createGain();musicMaster.gain.value=0;musicMaster.connect(audioContext.destination)}catch(_){audioContext=null;musicMaster=null;return}}
- if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});updateMusicVolume();
+ if(!audioContext){let AudioContextClass=window.AudioContext||window.webkitAudioContext;if(!AudioContextClass)return;try{audioContext=new AudioContextClass();musicMaster=audioContext.createGain();musicMaster.gain.value=0;musicMaster.connect(audioContext.destination);sfxMaster=audioContext.createGain();sfxMaster.gain.value=0;sfxMaster.connect(audioContext.destination)}catch(_){audioContext=null;musicMaster=null;sfxMaster=null;return}}
+ if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});updateMusicVolume();updateSfxVolume();
 }
 
 function makeCrowdRenderer(){
@@ -194,7 +216,7 @@ function upgradeEffect(id,level=S[id]){
 function upgradeEffectPreview(id,level=S[id]){return upgradeEffect(id,level)+' → '+upgradeEffect(id,level+1)}
 
 function save(){S.deliveryLoads=deliveryLoads.filter(load=>!load.done);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}}
-function earnMoney(amount){if(!(amount>0))return;S.money+=amount;S.meta.totalEarned=(S.meta.totalEarned||0)+amount;checkGameAchievements(true)}
+function earnMoney(amount){if(!(amount>0))return;playTillChime(amount);S.money+=amount;S.meta.totalEarned=(S.meta.totalEarned||0)+amount;checkGameAchievements(true)}
 function countUpgrade(){S.meta.totalUpgrades=(S.meta.totalUpgrades||0)+1;checkGameAchievements(true)}
 function say(t){let n=$('#notice');n.textContent=t;n.style.display='block';$('#tip').style.display='none';clearTimeout(say.timer);say.timer=setTimeout(()=>{n.style.display='none';renderUI()},1800)}
 function renderUI(){
@@ -374,6 +396,7 @@ function applySettings(){
  document.body.style.filter=(settings.theme==='dark'?'invert(1) ':'')+'brightness('+(settings.brightness/100)+')';
  $('#themeSelect').value=settings.theme;$('#brightness').value=settings.brightness;$('#brightnessValue').textContent=settings.brightness+'%';
  $('#musicVolume').value=settings.musicVolume;$('#musicVolumeValue').textContent=settings.musicVolume+'%';updateMusicVolume();
+ $('#sfxVolume').value=settings.sfxVolume;$('#sfxVolumeValue').textContent=settings.sfxVolume+'%';updateSfxVolume();
  $('#rotationAssist').checked=settings.rotationAssist;$('#followLastGuest').checked=settings.followLastGuest;
  $('#zoom').value=Math.round(settings.zoom*100);$('#zoomValue').textContent=Math.round(settings.zoom*100)+'%';$('#crowdLimit').value=String(settings.crowdLimit);
  draw();
@@ -385,6 +408,7 @@ $('#closeSettings').onclick=()=>{$('#settingsModal').classList.remove('open');$(
 $('#themeSelect').onchange=e=>{settings.theme=e.target.value==='dark'?'dark':'light';if(settings.theme==='dark')unlockAchievement('lightsOut',true);saveSettings();applySettings()};
 $('#brightness').oninput=e=>{settings.brightness=Math.max(60,Math.min(100,Number(e.target.value)));saveSettings();applySettings()};
 $('#musicVolume').oninput=e=>{settings.musicVolume=Math.max(0,Math.min(100,Number(e.target.value)));$('#musicVolumeValue').textContent=settings.musicVolume+'%';saveSettings();updateMusicVolume()};
+$('#sfxVolume').oninput=e=>{settings.sfxVolume=Math.max(0,Math.min(100,Number(e.target.value)));$('#sfxVolumeValue').textContent=settings.sfxVolume+'%';saveSettings();updateSfxVolume()};
 $('#rotationAssist').onchange=e=>{settings.rotationAssist=e.target.checked;saveSettings()};
 $('#followLastGuest').onchange=e=>{settings.followLastGuest=e.target.checked;saveSettings()};
 $('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.value)/100));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();applySettings()};
@@ -983,6 +1007,7 @@ function spawnVisitor(){
  return true;
 }
 function startFlying(p,omega){
+ playFlingSfx(p.weight);
  p.state='flying';p.flight=0;p.rot=0;delete p.doorBlade;delete p.doorLocalX;delete p.doorLocalY;delete p.exitReady;
  let rad=Math.hypot(p.x,p.y)||1;
  let entry=guestEntry(p);p.vx=-p.y/rad*(1.1+omega*.12)+entry.x*.4;p.vy=p.x/rad*(1.1+omega*.12)+entry.y*.4;
@@ -1028,13 +1053,15 @@ function simulateCrowd(dt,startAngle,omega){
     let pathX=p.x-ox,pathY=p.y-oy,pathLengthSquared=pathX*pathX+pathY*pathY,pathT=pathLengthSquared>1e-12?Math.max(0,Math.min(1,-(ox*pathX+oy*pathY)/pathLengthSquared)):0;
     let closestX=ox+pathX*pathT,closestY=oy+pathY*pathT,bodyReach=bladeReach+Math.max(0,(p.bodyRadius||PERSON_RADIUS)-PERSON_RADIUS);
     let contact=closestX*closestX+closestY*closestY<=bodyReach*bodyReach?blockApproachOnBlade(p,ox,oy,a0,a1,shape,count):null;
-    if(contact&&omega!==0){
-     // A moving leaf takes an approaching visitor with it on first contact.
-     // Keeping them in the approach state made them walk around the outside
-     // of the rotor while the door kept turning.
-     p.state='inside';attachVisitorToBlade(p,contact.blade,contact.localX,contact.localY,a1-a0);
-     if(Math.abs(omega)>9&&Math.random()<sub*(Math.abs(omega)-8)*.7*(p.special==='giant'?.35:1))startFlying(p,omega);
-    }else if(!contact&&entering){p.state='inside';p.turn=0}
+    if(contact){
+     // Contact stops the visitor at the panel even while the rotor is still.
+     // Once it moves, the same contact transfers the visitor into the blade's
+     // local frame so the panel carries them instead of letting them walk on.
+     p.state='inside';
+     if(omega!==0){attachVisitorToBlade(p,contact.blade,contact.localX,contact.localY,a1-a0);
+      if(Math.abs(omega)>9&&Math.random()<sub*(Math.abs(omega)-8)*.7*(p.special==='giant'?.35:1))startFlying(p,omega);
+     }else p.turn=0;
+    }else if(entering){p.state='inside';p.turn=0}
    }else if(p.state==='inside'){
     const bodyRadius=p.bodyRadius||PERSON_RADIUS,attached=Number.isInteger(p.doorBlade)&&p.doorBlade<count;
     let carried=false;
@@ -1319,6 +1346,7 @@ function advancePermanentPerks(dt){
 }
 function registerManualWork(radians){
  if(radians<=0)return;
+ playCrankSfx();
  S.meta.handTurns=(S.meta.handTurns||0)+radians/(Math.PI*2);checkGameAchievements(true);
  if(S.flywheel>0)S.flywheelStored=Math.min(flywheelCapacity(),S.flywheelStored+radians*.75);
  if(perk('gulp')&&S.gulpTime<=0){S.gulpProgress+=radians/(Math.PI*2);if(S.gulpProgress>=8){S.gulpProgress=0;S.gulpTime=25;unlockAchievement('gulp',true);say('吸客装置启动！入口加速吸引访客')}}
