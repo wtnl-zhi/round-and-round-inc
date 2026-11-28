@@ -139,6 +139,19 @@ const buildingStages=[
 function buildingStage(level=S.door){return buildingStages.reduce((last,stage)=>level>=stage.level?stage:last,buildingStages[0])}
 function doorCapacity(){return Math.max(4,Math.round(4*Math.pow(200,Math.max(0,S.door)/12)))}
 function doorCounterLabel(count){return fmt(count)+' / '+fmt(doorCapacity())}
+function upgradeEffect(id,level=S[id]){
+ if(id==='promotion'){let flow=.8*Math.pow(1.5,Math.min(level,45));return '基础来客 '+(flow<10?flow.toFixed(1):fmt(flow))+' 人/秒'}
+ if(id==='gear')return '按住转门 '+(manualSpeedCap()*(.6+.4*Math.min(level/10,1))).toFixed(1)+' rad/s';
+ if(id==='flywheel')return '飞轮容量 '+(Math.max(0,level)*8).toFixed(0)+' rad';
+ if(id==='auto')return '自动转速 '+Math.min(10,Math.max(0,level)*.65*autoMultiplier()).toFixed(1)+' rad/s';
+ if(id==='door')return '门容量 '+Math.max(4,Math.round(4*Math.pow(200,Math.max(0,level)/12)))+' 人';
+ if(id==='blade')return '叶片 '+bladeShapeName(level)+' · '+doorBladeCount(level)+' 片';
+ if(id==='fee')return '基础入场费 '+fmt(1+level)+' / 人';
+ if(id==='group')return '每组代表 '+fmt(Math.pow(2,Math.min(level,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3))))+' 人';
+ if(id==='research')return '研究收入 '+(1+Math.min(2,level*.12)).toFixed(2)+'×';
+ return '等级 '+level;
+}
+function upgradeEffectPreview(id,level=S[id]){return upgradeEffect(id,level)+' → '+upgradeEffect(id,level+1)}
 
 function save(){S.deliveryLoads=deliveryLoads.filter(load=>!load.done);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}}
 function earnMoney(amount){if(!(amount>0))return;S.money+=amount;S.meta.totalEarned=(S.meta.totalEarned||0)+amount;checkGameAchievements(true)}
@@ -170,7 +183,7 @@ function renderUI(){
  for(let u of visibleUpgrades){
   const b=toolbar.querySelector(`[data-id="${u.id}"]`),reb=u.id==='rebirth',routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(),groupMax=u.id==='group'&&S.group>=groupAdmissionCap(),c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u),can=!groupMax&&(reb||routeMenu||S.money>=c);
   const skipped=perk('adminTeam')&&(S.meta.adminSkips||[]).includes(u.id),description=u.id==='blade'?'叶片：'+bladeShapeName():u.desc;
-  b.disabled=!can;b.className=skipped?'admin-skipped':'';b.title=`${description} · 等级 ${S[u.id]}${skipped?' · 行政团队已跳过':''}`;b.setAttribute('aria-label',u.name);
+  b.disabled=!can;b.className=skipped?'admin-skipped':'';b.title=`${description} · ${upgradeEffectPreview(u.id)}${skipped?' · 行政团队已跳过':''}`;b.setAttribute('aria-label',u.name);
   b.parentElement.querySelector('.cost').textContent=groupMax?'Max':reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c));
  }
  let active=[];if(rushTime>0)active.push('客流高峰 '+Math.ceil(rushTime)+'秒');if(expansionTime>0)active.push('扩建庆典 +60% 来客 '+Math.ceil(expansionTime)+'秒');if(festivalTime>0)active.push('节庆票价 +50% '+Math.ceil(festivalTime)+'秒');if(repairTime>0)active.push('维修机器人 +50% 自动驱动 '+Math.ceil(repairTime)+'秒');
@@ -191,11 +204,11 @@ function buy(id){
  if(id==='group'&&S.group>=groupAdmissionCap())return;
  if(id==='promotion' && S.promotion>=routePromotionLevel()){openRoutes();return}
  if(id==='rebirth'){if(S.ended||S.meta.reopens>0||S.rebirth>0)openWorkshop();return}else{
-  let c=price(u); if(S.money<c)return;let previousStage=buildingStage();S.money-=c; S[id]++;S.upgradesBought++;countUpgrade();
+  let c=price(u); if(S.money<c)return;let previousStage=buildingStage(),previousEffect=upgradeEffect(id);S.money-=c; S[id]++;S.upgradesBought++;countUpgrade();
   if(id==='door')recordBuildingCollection();if(id==='blade')recordBladeCollection();if(id==='research')unlockAchievement('generalSolution',true);checkGameAchievements(true);
   if(id==='gear'&&contract('gearGuild'))S.gearDiscount=Math.min(.5,(S.gearDiscount||0)+.1);
   if(id==='door'&&contract('expansionCelebration'))expansionTime=60;
-  let nextStage=buildingStage();say(id==='door'&&nextStage!==previousStage?'门店扩建：'+nextStage.name:u.name+' 升至 '+S[id]+' 级');
+  let nextStage=buildingStage(),upgradeLabel=id==='door'&&nextStage!==previousStage?'门店扩建：'+nextStage.name:u.name+' 升至 '+S[id]+' 级';say(upgradeLabel+' · '+previousEffect+' → '+upgradeEffect(id));
  }
  save(); renderUI();
 }

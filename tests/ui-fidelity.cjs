@@ -17,6 +17,13 @@ const assert=require('node:assert/strict');
  const groupLimit=await page.evaluate(()=>{S.group=3;let before=price(upgrades.find(u=>u.id==='group'));S.group=4;let after=price(upgrades.find(u=>u.id==='group'));renderUI();let disabled=$('#toolbar [data-id=group]').disabled,label=$('#toolbar [data-id=group]').parentElement.querySelector('.cost').textContent,firstCap=groupAdmissionCap();S.meta.reopens=1;let nextCap=groupAdmissionCap();S.meta.reopens=0;S.group=0;renderUI();return {before,after,disabled,label,firstCap,nextCap}});
  assert.equal(groupLimit.after/groupLimit.before,2,'group admission cost doubles at each level');assert.equal(groupLimit.firstCap,4);assert.equal(groupLimit.nextCap,6,'each reopened run raises the group cap by two levels');assert(groupLimit.disabled);assert.equal(groupLimit.label,'Max');
  const counters=await page.evaluate(()=>{S.door=0;let small=doorCounterLabel(1);S.door=12;let large=doorCounterLabel(3);return {small,large,blades:doorBladeCount(9)}});assert.deepEqual(counters,{small:'1 / 4',large:'3 / 800',blades:6},'the visitor badge and maximum turbine blade count match the reference screenshots');
+ const upgradeEffects=await page.evaluate(()=>{
+  S.money=1000;S.door=12;S.fee=0;S.group=0;S.rebirth=0;S.ended=false;S.meta.reopens=0;S.meta.perks={};renderUI();
+  const titles=[...document.querySelectorAll('#toolbar [data-id]')].map(button=>({id:button.dataset.id,title:button.title}));
+  S.door=0;renderUI();buy('door');return {titles,notice:$('#notice').textContent};
+ });
+ assert.equal(upgradeEffects.titles.length,8);assert(upgradeEffects.titles.every(item=>item.title.includes(' → ')),'upgrade tooltips preview the current and next effect');assert(upgradeEffects.titles.find(item=>item.id==='promotion').title.includes('基础来客 0.8 人/秒 → 基础来客 1.2 人/秒'));
+ assert.match(upgradeEffects.notice,/门容量 4 人 → 门容量 6 人/,'purchasing an upgrade reports its before and after effect');
  const localizedNumbers=await page.evaluate(()=>[fmt(9999),fmt(10000),fmt(1e6),fmt(1e8),fmt(4.34e9),fmt(4.02e8),fmt(1e12),fmt(1e16),fmt(Infinity)]);
  assert.deepEqual(localizedNumbers,['9,999','1万','100万','1亿','43.4亿','4.02亿','1万亿','1京','∞'],'large values use Chinese counting units instead of English K/M/B suffixes');
  await page.evaluate(()=>{paused=false});await page.keyboard.press('9');assert.equal(await page.evaluate(()=>S.group),1,'shortcut 9 buys group admission');
