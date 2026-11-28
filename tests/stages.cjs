@@ -6,6 +6,8 @@ const assert=require('node:assert/strict');
  await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');
  const names=await page.evaluate(()=>[0,1,2,3,4,5,6,7,8,9,10,11,12].map(n=>buildingStage(n).name));
  assert.deepEqual(names,['街角小店','街角小店','百货商店','百货商店','地铁站','地铁站','火车站','火车站','总部大楼','总部大楼','机场航站楼','机场航站楼','城市地标']);
+ const wallStyles=await page.evaluate(()=>{let ink=detail=>{ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,innerWidth,innerHeight);wallSegment(100,100,700,120,160,detail);let data=ctx.getImageData(90,90,620,180).data,count=0;for(let i=0;i<data.length;i+=4)if(data[i]<120)count++;ctx.restore();return count};return {trainStation:ink(3),headOffice:ink(4)}});
+ assert(wallStyles.trainStation>wallStyles.headOffice,'the train-station stage has the framed wall panels shown in the reference, with later stages returning to narrow vertical bays');
  assert.deepEqual(await page.evaluate(()=>[0,1,5,9].map(doorBladeCount)),[4,3,6,6],'the turbine keeps the six blade count shown in the endgame reference');
  await page.evaluate(()=>{S.money=10000;S.door=1;queue=0;renderUI();draw()});
  const initial=await page.evaluate(()=>({radius:geo().r,image:canvas.toDataURL()}));await page.locator('[data-id=door]').click();
