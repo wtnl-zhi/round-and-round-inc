@@ -3,6 +3,8 @@ const $ = s => document.querySelector(s);
 const canvas = $('#scene'), ctx = canvas.getContext('2d');
 const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const SETTINGS_KEY='rounddoor-settings-v1';
+const crowdLimits=[60,120,180,300,480,800,1200,1500,5000,20000,100000,200000,500000,1000000];
+const PHYSICAL_CROWD_CAP=1500;
 const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:180};
 let settings={...settingDefaults};
 try{
@@ -11,7 +13,7 @@ try{
   settings.theme=saved.theme==='dark'?'dark':'light';
   if(Number.isFinite(saved.brightness))settings.brightness=Math.max(60,Math.min(100,saved.brightness));
   if(Number.isFinite(saved.zoom))settings.zoom=Math.max(.6,Math.min(1.4,saved.zoom));
-  if([60,120,180,300,480,800].includes(saved.crowdLimit))settings.crowdLimit=saved.crowdLimit;
+  if(crowdLimits.includes(saved.crowdLimit))settings.crowdLimit=saved.crowdLimit;
  }
 }catch(_){}
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch(_){}}
@@ -140,7 +142,7 @@ $('#closeSettings').onclick=()=>{$('#settingsModal').classList.remove('open');$(
 $('#themeSelect').onchange=e=>{settings.theme=e.target.value==='dark'?'dark':'light';saveSettings();applySettings()};
 $('#brightness').oninput=e=>{settings.brightness=Math.max(60,Math.min(100,Number(e.target.value)));saveSettings();applySettings()};
 $('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.value)/100));saveSettings();applySettings()};
-$('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if([60,120,180,300,480,800].includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
+$('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if(crowdLimits.includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
 
 const perkCategories=[['opening','开业'],['crank','曲柄'],['scale','规模'],['office','总部']];
@@ -271,7 +273,7 @@ function drawStation(sx,sy,scale=1){
 function crowdNoise(n){n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);return ((n^(n>>>16))>>>0)/4294967296}
 const distantCrowd=Array.from({length:20000},(_,i)=>({u:crowdNoise(i*2+1),v:crowdNoise(i*2+2),phase:crowdNoise(i+17000)*6.28}));
 function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
- let count=Math.min(distantCrowd.length,Math.floor(Math.max(0,population-80)*.12));if(!count)return;
+ let visiblePopulation=Math.min(population,settings.crowdLimit),count=Math.min(distantCrowd.length,Math.floor(Math.max(0,visiblePopulation-80)*.12));if(!count)return;
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
   let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8,along=1.6+flow*4.8,side=(p.v-.5)*(.6+flow*3.4);
   let px=x+r*(direction.x*along+direction.y*side)+Math.sin(time*1.5+p.phase)*.6;
@@ -373,7 +375,7 @@ const ENTRY={x:-.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
 function normalizeAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function openingAngle(p,dir){return Math.abs(normalizeAngle(Math.atan2(p.y,p.x)-Math.atan2(dir.y,dir.x)))<.38}
 function spawnVisitor(){
- if(queue<1||people.length>=settings.crowdLimit)return false;
+ if(queue<1||people.length>=Math.min(settings.crowdLimit,PHYSICAL_CROWD_CAP))return false;
  let group=Math.pow(2,Math.min(S.group,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3)));
  let special=specialQueue.shift()||null,source=special?null:arrivalSources[0];
  let weight=special?(special.type==='idol'&&perk('vipInvitations')?3:1):Math.min(Math.floor(queue),Math.max(group,Math.ceil(queue/80)),group,source?source.remaining:Infinity);

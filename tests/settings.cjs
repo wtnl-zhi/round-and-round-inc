@@ -12,10 +12,12 @@ const assert=require('node:assert/strict');
  await page.selectOption('#crowdLimit','180');counts=await page.evaluate(()=>{for(let i=0;i<250;i++)spawnVisitor();return people.length});assert.equal(counts,180,'raising limit allows more visitors');
  await page.selectOption('#crowdLimit','800');counts=await page.evaluate(()=>{people=[];queue=1000;for(let i=0;i<900;i++)spawnVisitor();return people.length});assert.equal(counts,800,'high-load setting matches the reference crowd size');
  await page.selectOption('#crowdLimit','60');counts=await page.evaluate(()=>{for(let i=0;i<10;i++)spawnVisitor();return people.length});assert.equal(counts,800,'lowering limit does not delete existing people');
+ await page.selectOption('#crowdLimit','1500');counts=await page.evaluate(()=>{people=[];queue=10000;for(let i=0;i<1700;i++)spawnVisitor();return people.length});assert.equal(counts,1500,'the maximum individually simulated crowd stays within its performance cap');
+ await page.selectOption('#crowdLimit','1000000');counts=await page.evaluate(()=>{people=[];queue=1000000;for(let i=0;i<1600;i++)spawnVisitor();return {people:people.length,setting:settings.crowdLimit}});assert.deepEqual(counts,{people:1500,setting:1000000},'the original scale is selectable while near-door collision remains bounded');
  await page.locator('#closeSettings').click();await page.locator('#resume').click();let g=await page.evaluate(()=>geo());await page.mouse.move(g.x,g.y);await page.mouse.wheel(0,-100);
  assert(Math.abs(await page.evaluate(()=>settings.zoom)-1.35)<1e-9,'wheel zooms game camera');await page.reload();
  const saved=await page.evaluate(()=>({theme:settings.theme,brightness:settings.brightness,zoom:settings.zoom,cap:settings.crowdLimit,filter:getComputedStyle(document.body).filter}));
- assert.equal(saved.theme,'dark');assert.equal(saved.brightness,80);assert.equal(saved.zoom,1.35);assert.equal(saved.cap,60);assert.match(saved.filter,/invert\(1\)/);
+ assert.equal(saved.theme,'dark');assert.equal(saved.brightness,80);assert.equal(saved.zoom,1.35);assert.equal(saved.cap,1000000);assert.match(saved.filter,/invert\(1\)/);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
  await page.locator('#pause').click();await page.locator('#settingsButton').click();
  for(const width of [280,320,360]){
