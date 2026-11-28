@@ -461,7 +461,7 @@ function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false,species=''){
  if(suitcase)drawSuitcase(8,-3,.7,Math.sin(walk)*.08);
  ctx.restore();
 }
-function guestScale(p,r){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?2.2:riding?1.4:1;return .42*settings.zoom*size}
+function guestScale(p,r){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?2.2:riding?1.4:1,depth=1+Math.max(-.12,Math.min(.12,(p.y||0)*.12));return .72*settings.zoom*size*depth}
 function guestLift(p,r){return Math.max(0,p.jump||0)*r*.58}
 function guestWalkPhase(p){return p.state==='inside'&&!p.exitReady?0:time*7+p.phase}
 function wallSegment(x1,y1,x2,y2,height,detail=0){
