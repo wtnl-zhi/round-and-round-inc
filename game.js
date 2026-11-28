@@ -782,7 +782,7 @@ function draw(){
  ellipse(x+5,y+13,r*1.02,r*.59,'#eee');ellipse(x,y,r,r*.58,'#fff');
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  // Door leaves rise above the ground plane and rotate with the axle.
- let bladeCount=doorBladeCount(),height=Math.max(15,r*.19);
+ let bladeCount=doorBladeCount(),height=Math.max(15,r*.13);
  for(let i=0;i<bladeCount;i++){
   let a=angle+i*Math.PI*2/bladeCount,points=bladeOutline(bladePoints()),c=Math.cos(a),s=Math.sin(a);
   let projected=points.map(q=>({x:x+(q.x*c-q.y*s)*r,y:y+(q.x*s+q.y*c)*r*.58}));
@@ -879,8 +879,8 @@ function bladeHalfWidth(t){
  if(S.blade===0)return .018;
  if(S.blade<3)return .025+.085*t;
  if(S.blade<6)return .035+.06*Math.sin(Math.PI*t);
- if(S.blade<9)return .02+.1*t;
- return .035+.085*Math.sin(Math.PI*.5*t);
+ if(S.blade<9)return .025+.045*t;
+ return .02+.043*Math.sin(Math.PI*.5*t);
 }
 function bladeSegments(shape){return shape.slice(0,-1).map((A,j)=>{let B=shape[j+1],vx=B.x-A.x,vy=B.y-A.y,len=Math.hypot(vx,vy);return {ax:A.x,ay:A.y,ux:vx/len,uy:vy/len,len,collisionRadius:PERSON_RADIUS+bladeHalfWidth((j+.5)/(shape.length-1))}})}
 function bladeOutline(points){let left=[],right=[];for(let i=0;i<points.length;i++){let prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)],dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,w=bladeHalfWidth(i/(points.length-1)),p=points[i];left.push({x:p.x+nx*w,y:p.y+ny*w});right.push({x:p.x-nx*w,y:p.y-ny*w})}return left.concat(right.reverse())}
