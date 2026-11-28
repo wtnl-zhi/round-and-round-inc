@@ -109,7 +109,14 @@ const upgrades=[
  {id:'group',key:'9',name:'团体入场',icon:'★',base:150,scale:2,desc:'增加接待人数'},
  {id:'research',name:'流体研究',icon:'▽',base:2500,scale:1.8,desc:'研究旋转门的一般解'}
 ];
-const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?(n/1000).toFixed(1)+'K':Math.floor(n).toLocaleString('zh-CN');
+const numberUnits=[[1e44,'载'],[1e40,'正'],[1e36,'涧'],[1e32,'沟'],[1e28,'穰'],[1e24,'秭'],[1e20,'垓'],[1e16,'京'],[1e12,'万亿'],[1e8,'亿'],[1e4,'万']];
+function fmt(n){
+ n=Number(n);if(!Number.isFinite(n))return n===Infinity||n===-Infinity?'∞':'0';if(n<0)return '-'+fmt(-n);
+ if(n<1e4)return Math.floor(n).toLocaleString('zh-CN');
+ let [factor,unit]=numberUnits.find(([value])=>n>=value)||[];if(!factor)return n.toExponential(2);
+ let value=n/factor;if(value>=1e6)return value.toExponential(2)+unit;
+ return value.toFixed(2).replace(/\.?0+$/,'')+unit;
+}
 const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id])*(['promotion','bus','train','plane'].includes(u.id)?1-Math.min(.5,S.gearDiscount||0):1));
 const toolbarIcons={
  promotion:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l9 5V5l-9 5H3zM7 14l2 6h3l-2-6M19 9c1.4 1 1.4 5 0 6"/></svg>',
