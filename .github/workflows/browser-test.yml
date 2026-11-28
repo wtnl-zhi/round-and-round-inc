@@ -15,6 +15,7 @@ jobs:
       - run: node tests/extended.cjs
       - run: node tests/physics.cjs
       - run: node tests/manual-crowd.cjs
+      - run: node tests/gamepad.cjs
       - run: node tests/progression.cjs
       - run: node tests/events.cjs
       - run: node tests/stages.cjs

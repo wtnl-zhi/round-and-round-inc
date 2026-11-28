@@ -93,7 +93,7 @@ S.meta.totalUpgrades=Number.isFinite(S.meta.totalUpgrades)?S.meta.totalUpgrades:
 S.meta.totalPlaySeconds=Number.isFinite(S.meta.totalPlaySeconds)?S.meta.totalPlaySeconds:S.runSeconds;
 S.meta.totalEarned=Number.isFinite(S.meta.totalEarned)?S.meta.totalEarned:0;
 
-let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
+let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, controllerHold=false,gamepadButtons=Object.create(null),gamepadRepeat=0,paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0,finaleCamera=null;
 let prizeAnimation=S.prizePending&&typeof S.prizePending==='object'?{...S.prizePending,resultAngle:angle}:null;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
@@ -216,6 +216,47 @@ function advanceFinaleCamera(dt){
   let frame=geo(),normal=baseGeo();camera.frame={x:frame.x,y:frame.y,zoom:frame.r/normal.r};camera.phase='return';camera.t=0;
  }else if(camera.phase==='return'&&camera.t>=camera.duration)finishEndingPresentation();
 }
+function returnFinaleCameraToDoor(){
+ if(!finaleCamera)return false;
+ let camera=finaleCamera,frame=geo(),normal=baseGeo();camera.frame={x:frame.x,y:frame.y,zoom:frame.r/normal.r};camera.phase='return';camera.t=0;camera.duration=.45;return true;
+}
+function controllerButtonDown(pad,index){let button=pad?.buttons?.[index];return Boolean(button&&(button.pressed||Number(button.value)>.35))}
+function controllerControls(){
+ let modal=document.querySelector('.modal.open'),scope=modal||$('#toolbar');
+ return [...scope.querySelectorAll('button:not(:disabled),select:not(:disabled),input:not(:disabled)')].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
+}
+function controllerNavigate(direction){
+ let controls=controllerControls();if(!controls.length)return;
+ let active=document.activeElement,index=controls.indexOf(active);
+ if(index>=0&&active instanceof HTMLInputElement&&active.type==='range'&&Math.abs(direction)===1){let step=Number(active.step)||1,min=Number(active.min),max=Number(active.max),next=Math.max(min,Math.min(max,Number(active.value)+direction*step));if(next!==Number(active.value)){active.value=String(next);active.dispatchEvent(new Event('input',{bubbles:true}))}return}
+ controls[(index+direction+controls.length)%controls.length].focus();
+}
+function controllerActivate(){let controls=controllerControls(),active=document.activeElement;if(controls.includes(active)){active.click();return}controls[0]?.focus()}
+function controllerBack(){
+ if(finaleCamera){returnFinaleCameraToDoor();return}
+ for(let [selector,id] of [['#routesModal.open','#closeRoutes'],['#settingsModal.open','#closeSettings'],['#collectionModal.open','#closeCollection'],['#branchModal.open','#closeBranch'],['#workshopModal.open','#closeWorkshop']])if($(selector)){$(id).click();return}
+ if($('#modal').classList.contains('open'))$('#resume').click();
+}
+function adjustControllerZoom(direction){
+ if(finaleCamera){returnFinaleCameraToDoor();return}
+ if(paused)return;
+ settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+direction*.05)*20)/20));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();draw();
+}
+function pollController(dt){
+ let pad=null;try{pad=[...(navigator.getGamepads?.()||[])].find(candidate=>candidate&&candidate.connected!==false)}catch{}
+ if(!pad){controllerHold=false;gamepadButtons=Object.create(null);gamepadRepeat=0;return}
+ const buttonCount=Math.max(pad.buttons?.length||0,16),down=Array.from({length:buttonCount},(_,i)=>controllerButtonDown(pad,i)),rising=i=>Boolean(down[i]&&!gamepadButtons[i]);
+ controllerHold=down[7]&&!paused&&!finaleCamera;
+ if(rising(6)&&!paused&&!finaleCamera){for(let i=balloons.length-1;i>=0;i--){let b=balloons[i],x=innerWidth*b.x,y=innerHeight*b.y-b.t*12;if(x>=0&&x<=innerWidth&&y>=0&&y<=innerHeight){popBalloon(i);break}}}
+ if(rising(4))adjustControllerZoom(-1);if(rising(5))adjustControllerZoom(1);
+ if(rising(9)){if(finaleCamera)returnFinaleCameraToDoor();else if(paused){if($('#modal').classList.contains('open'))$('#resume').click();else controllerBack()}else $('#pause').click()}
+ if(rising(0)&&paused&&!finaleCamera)controllerActivate();if(rising(1))controllerBack();
+ let nav=0,axes=pad.axes||[],horizontal=Math.abs(axes[0]||0)>.65,vertical=Math.abs(axes[1]||0)>.65;
+ if(rising(12)||rising(14))nav=-1;else if(rising(13)||rising(15))nav=1;
+ else if((horizontal||vertical)&&gamepadRepeat<=0){nav=((axes[0]||0)<-.65||(axes[1]||0)<-.65)?-1:1;gamepadRepeat=.2}else gamepadRepeat=Math.max(0,gamepadRepeat-dt);
+ if(nav)controllerNavigate(nav);
+ gamepadButtons=Object.fromEntries(down.map((pressed,index)=>[index,pressed]));
+}
 function pos(e){let g=geo();return {a:Math.atan2((e.clientY-g.y)/.58,e.clientX-g.x),d:Math.hypot(e.clientX-g.x,(e.clientY-g.y)/.58)}}
 canvas.onpointerdown=e=>{if(paused||finaleCamera)return;if(popBalloonAt(e.clientX,e.clientY))return;let p=pos(e);if(p.d<geo().r*1.3){drag=p.a;pointerPos={x:e.clientX,y:e.clientY};sinceDragMove=0;canvas.setPointerCapture(e.pointerId)}};
 canvas.onpointermove=e=>{
@@ -226,7 +267,7 @@ canvas.onpointermove=e=>{
  if(Math.abs(d)>.005)sinceDragMove=0;if(d>0){manualPending=Math.min(1.2,manualPending+d*.35);registerManualWork(d)}else if(d<-.005)unlockAchievement('wrongWay',true);drag=p.a;
 };
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;pointerPos=null;sinceDragMove=0};
-canvas.addEventListener('wheel',e=>{if(paused||finaleCamera||drag!==null)return;e.preventDefault();settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+(e.deltaY<0?.05:-.05))*20)/20));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();draw()}, {passive:false});
+canvas.addEventListener('wheel',e=>{if(finaleCamera){e.preventDefault();returnFinaleCameraToDoor();draw();return}if(paused||drag!==null)return;e.preventDefault();settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+(e.deltaY<0?.05:-.05))*20)/20));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();draw()}, {passive:false});
 addEventListener('keydown',e=>{
  if($('#routesModal').classList.contains('open')){
   if(e.key==='Escape'||e.key==='1'){$('#closeRoutes').click();return}
@@ -236,9 +277,9 @@ addEventListener('keydown',e=>{
  if(paused||finaleCamera)return;if(e.code==='Space'){e.preventDefault();space=true}if(e.key.toLowerCase()==='c'&&perk('adminTeam'))buyCheapest();if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}
 });
 addEventListener('keyup',e=>{if(e.code==='Space')space=false});
-addEventListener('blur',()=>{space=false;drag=null;pointerPos=null;sinceDragMove=0});
+addEventListener('blur',()=>{space=false;controllerHold=false;gamepadButtons=Object.create(null);drag=null;pointerPos=null;sinceDragMove=0});
 const routes=[{id:'promotion',name:'步行访客',base:10,scale:1.55},{id:'bus',name:'公交车',base:150,scale:1.8},{id:'train',name:'列车',base:1500,scale:2},{id:'plane',name:'飞机',base:15000,scale:2.2}];
-function clearManualInput(){space=false;drag=null;pointerPos=null;sinceDragMove=0;manualPending=0}
+function clearManualInput(){space=false;controllerHold=false;drag=null;pointerPos=null;sinceDragMove=0;manualPending=0}
 const siteRouteInfo={
  seaside:{promotion:['海滩步行客','访客从海滩两端沿岸走来','♟'],bus:['水上出租','近岸接驳，带来小批访客','⌁'],train:['登陆船','沿海滩卸下成群访客','⚓'],plane:['游轮','从海上带来大量访客','◉']},
  luxury:{promotion:['到店顾客','顾客步行进入精品店','♟'],bus:['轿车','精品店门前接送访客','▰'],train:['豪华大巴','一次送来一大群顾客','▰'],plane:['贵宾车队','贵宾会等旋转门降速后下车','♛']},
@@ -713,7 +754,7 @@ function draw(){
  for(let p of people)if(p.state==='exit'||p.state==='flying'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.42),p.rot||0,guestWalkPhase(p),p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
  for(let bag of flyingSuitcases)drawSuitcase(x+bag.x*r,y+bag.y*r*.58,Math.max(.7,r/220),bag.rot);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
- if(drag!==null||space||manualPending>0){
+ if(drag!==null||space||controllerHold||manualPending>0){
   let px=pointerPos?.x??(x+Math.cos(angle)*r*.8),py=pointerPos?.y??(y+Math.sin(angle)*r*.46),crankAngle=drag!==null?drag:angle;
   ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x,y,r*1.16,r*.673,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
   ctx.save();ctx.translate(px,py);ctx.rotate(crankAngle);ctx.beginPath();ctx.ellipse(0,0,11,6,0,0,Math.PI*2);ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.stroke();line(-4,0,4,0,1.2,'#111');line(0,-3,0,3,1.2,'#111');ellipse(0,0,2.5,2.5,'#fff','#111',1.2);ctx.restore();ctx.restore();
@@ -1156,6 +1197,7 @@ function advanceSubway(dt){
 
 function tick(now){
  let dt=Math.max(0,Math.min(.05,(now-last)/1000));last=Math.max(last,now);
+ pollController(dt);
  if(finaleCamera&&!paused){
   time+=dt;let target=finaleCamera.target;
   if(target?.state==='exit'){target.x+=EXIT.x*dt*.9;target.y+=EXIT.y*dt*.9;if(Math.hypot(target.x,target.y)>3)target.state='done'}
@@ -1163,9 +1205,9 @@ function tick(now){
  }
  if(!paused){
   time+=dt;S.runSeconds+=dt;S.meta.totalPlaySeconds=(S.meta.totalPlaySeconds||0)+dt;groundShake=Math.max(0,groundShake-dt*7);updateEvents(dt);S.gulpTime=Math.max(0,S.gulpTime-dt);
-  if(drag!==null)sinceDragMove+=dt;let assistedHold=settings.rotationAssist&&(space||(drag!==null&&sinceDragMove>.2));if(assistedHold)applyManualHold(dt);
+  if(drag!==null)sinceDragMove+=dt;let assistedHold=settings.rotationAssist&&(space||controllerHold||(drag!==null&&sinceDragMove>.2));if(assistedHold)applyManualHold(dt);
   let manualFrame=assistedHold||manualPending>0;
-  let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)*(repairTime>0?1.5:1)));let coast=Math.pow(2.44,perk('flywheelMastery')/3);speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15)/coast);releaseFlywheel(dt,target,space||drag!==null);
+  let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)*(repairTime>0?1.5:1)));let coast=Math.pow(2.44,perk('flywheelMastery')/3);speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15)/coast);releaseFlywheel(dt,target,space||controllerHold||drag!==null);
   let rotation=speed*dt+manualPending;manualPending=0;let previousAngle=angle;angle+=rotation;
   let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1)*(expansionTime>0?1.6:1));
   advanceSubway(dt);
