@@ -17,6 +17,6 @@ const assert=require('node:assert/strict');
  });
  assert.equal(generated.species,'cat','a deterministic rare visitor has a cat-ear variant');assert(generated.catStored,'admission records the visitor');assert(generated.earned,'three animal visitors unlock the local badge');assert(generated.art.cat>generated.art.plain,'animal features add visible pixels to the character sprite');
  const all=await page.evaluate(()=>{for(let [shelf,items] of Object.entries(collectionCatalog))for(let [id] of items)recordCollection(shelf,id);checkCollectionAchievements();save();return {complete:S.meta.achievements.completeCollection,counts:Object.fromEntries(Object.entries(collectionCatalog).map(([shelf,items])=>[shelf,items.filter(([id])=>S.meta.collections[shelf][id]).length]))}});
- assert.equal(all.complete,true,'the complete local catalog unlocks');assert.deepEqual(all.counts,{guests:9,buildings:8,blades:5});await page.reload();assert.equal(await page.evaluate(()=>S.meta.achievements.completeCollection),true,'collection progress persists');
+ assert.equal(all.complete,true,'the complete local catalog unlocks');assert.deepEqual(all.counts,{guests:9,buildings:10,blades:5});await page.reload();assert.equal(await page.evaluate(()=>S.meta.achievements.completeCollection),true,'collection progress persists');
  assert.deepEqual(errors,[]);await browser.close();console.log('PASS: guest variants, admission collection, local badges, full catalog, persistence and collection UI');
 })().catch(e=>{console.error(e);process.exit(1)});

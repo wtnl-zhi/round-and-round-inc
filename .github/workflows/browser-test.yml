@@ -18,6 +18,7 @@ jobs:
       - run: node tests/progression.cjs
       - run: node tests/events.cjs
       - run: node tests/stages.cjs
+      - run: node tests/subway.cjs
       - run: node tests/flywheel.cjs
       - run: node tests/transit-combo.cjs
       - run: node tests/luxury-traffic.cjs

@@ -85,7 +85,7 @@ S.meta.totalAdmitted=Number.isFinite(S.meta.totalAdmitted)?S.meta.totalAdmitted:
 S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||0;S.flungTotal=Number(S.flungTotal)||0;S.bestCombo=Number(S.bestCombo)||0;
 
 let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0;
-let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,groundShake=0;
+let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
  {id:'promotion',key:'1',name:'宣传',icon:'◖',base:10,scale:1.55,desc:'增加来客'},
@@ -103,8 +103,9 @@ const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?
 const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id])*(['promotion','bus','train','plane'].includes(u.id)?1-Math.min(.5,S.gearDiscount||0):1));
 const buildingStages=[
  {level:0,name:'街角小店'}, {level:2,name:'百货商店'},
- {level:4,name:'购物中心'}, {level:6,name:'总部大楼'},
- {level:9,name:'城市地标'}
+ {level:4,name:'地铁站'}, {level:6,name:'火车站'},
+ {level:8,name:'总部大楼'}, {level:10,name:'机场航站楼'},
+ {level:12,name:'城市地标'}
 ];
 function buildingStage(level=S.door){return buildingStages.reduce((last,stage)=>level>=stage.level?stage:last,buildingStages[0])}
 
@@ -285,7 +286,7 @@ function renderWorkshop(){
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
  S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;S.promotion=perk('regulars')?2:0;if(perk('regulars'))S.bus=S.train=S.plane=2;
- queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;particles=[];transportClock=0;S.prizeTickets=0;S.prizeClock=0;S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
+ queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
@@ -350,7 +351,7 @@ function bladeShapeName(level=S.blade){return level===0?'直叶':level<3?'铲斗
 function doorBladeCount(level=S.blade){return level===0?4:level<5?3:level<9?6:8}
 const collectionCatalog={
  guests:[['walker','普通访客'],['vip','贵宾'],['courier','快递员'],['guide','导游'],['idol','偶像'],['giant','巨人'],['cat','猫耳朋友'],['fox','狐狸朋友'],['wolf','狼耳朋友']],
- buildings:[['main-0','街角小店'],['main-2','百货商店'],['main-4','购物中心'],['main-6','总部大楼'],['main-9','城市地标'],['seaside','海滨分店'],['luxury','精品店'],['airport','机场分店']],
+ buildings:[['main-0','街角小店'],['main-2','百货商店'],['main-4','地铁站'],['main-6','火车站'],['main-8','总部大楼'],['main-10','机场航站楼'],['main-12','城市地标'],['seaside','海滨分店'],['luxury','精品店'],['airport','机场分店']],
  blades:[['straight','直叶'],['scoop','铲斗叶'],['impeller','叶轮叶'],['spiral','螺旋叶'],['turbine','涡轮叶']]
 };
 function checkCollectionAchievements(announce=false){
@@ -362,10 +363,10 @@ function checkCollectionAchievements(announce=false){
 function recordCollection(shelf,id,announce=false){if(!collectionCatalog[shelf]?.some(item=>item[0]===id))return false;let fresh=!S.meta.collections[shelf][id];S.meta.collections[shelf][id]=true;if(fresh)checkCollectionAchievements(announce);return fresh}
 function recordBuildingCollection(){
  if(S.meta.site!=='main')return recordCollection('buildings',S.meta.site);
- let stage=buildingStage();return recordCollection('buildings','main-'+stage.level);
+ for(let stage of buildingStages)if(S.door>=stage.level)recordCollection('buildings','main-'+stage.level);
 }
 function recordBladeCollection(){
- let id=S.blade===0?'straight':S.blade<3?'scoop':S.blade<6?'impeller':S.blade<9?'spiral':'turbine';return recordCollection('blades',id);
+ for(let [level,id] of [[0,'straight'],[1,'scoop'],[3,'impeller'],[6,'spiral'],[9,'turbine']])if(S.blade>=level)recordCollection('blades',id);
 }
 function recordGuestCollection(visitor){
  let id=visitor?.species||(['vip','courier','guide','idol','giant'].includes(visitor?.special)?visitor.special:visitor?.source==='vip'?'vip':'walker');
@@ -393,6 +394,13 @@ function drawStation(sx,sy,scale=1){
  ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.fillRect(-42,-34,84,68);ctx.strokeRect(-42,-34,84,68);
  for(let i=-29;i<34;i+=8)line(-37,i,37,i,1,'#999');line(-42,-34,-42,34,4);line(42,-34,42,34,4);
  ctx.fillStyle='#eee';ctx.fillRect(-42,-40,84,7);ctx.strokeRect(-42,-40,84,7);ctx.restore();
+}
+function drawSubwayEntrance(sx,sy,scale=1){
+ ctx.save();ctx.translate(sx,sy);ctx.transform(1,.36,-.45,.5,0,0);ctx.scale(scale,scale);ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=2;
+ ctx.beginPath();ctx.moveTo(-35,-18);ctx.lineTo(35,-18);ctx.lineTo(25,24);ctx.lineTo(-25,24);ctx.closePath();ctx.fill();ctx.stroke();
+ ctx.fillStyle='#111';ctx.beginPath();ctx.moveTo(-19,-12);ctx.lineTo(19,-12);ctx.lineTo(12,19);ctx.lineTo(-12,19);ctx.closePath();ctx.fill();
+ for(let i=0;i<5;i++){let y=-7+i*5,w=15-i*.6;line(-w,y,w,y,1.2,'#fff')}
+ line(-26,-14,-18,16,1.5);line(26,-14,18,16,1.5);ctx.fillStyle='#fff';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.fillText('↓',0,-22);ctx.textAlign='start';ctx.restore();
 }
 function drawHelicopter(x,y,scale=1){
  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ctx.strokeStyle='#111';ctx.fillStyle='#fff';ctx.lineWidth=1.4;
@@ -447,11 +455,14 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
 function drawWaitingCrowd(x,y,r){
  crowdPointCount=0;
  let seaside=S.meta.site==='seaside',airport=S.meta.site==='airport',left=airport?queue*.25:seaside?queue*.5:queue,right=airport?queue*.25:seaside?queue*.5:0,helicopter=airport?queue*.5:0;
- if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT);drawGpuCrowdFlow(x,y,r,ENTRY,left,false);if(right)drawGpuCrowdFlow(x,y,r,ENTRY_RIGHT,right,false,12011);if(helicopter)drawGpuCrowdFlow(x,y,r,{x:0,y:-1},helicopter,false,24013);drawGpuCrowdFlow(x,y,r,EXIT,S.total,true,7319);return}
- drawCrowdFlow(x,y,r,ENTRY,left,false);
- if(right)drawCrowdFlow(x,y,r,ENTRY_RIGHT,right,false,12011);
- if(helicopter)drawCrowdFlow(x,y,r,{x:0,y:-1},helicopter,false,24013);
- drawCrowdFlow(x,y,r,EXIT,S.total,true,7319);
+ let subway=arrivalSources.filter(source=>source.type==='subway'),subwayWaiting=subway.reduce((total,source)=>total+source.remaining,0);left=Math.max(0,left-subwayWaiting);
+ let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
+ if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
+ drawFlow(x,y,r,ENTRY,left,false);
+ if(right)drawFlow(x,y,r,ENTRY_RIGHT,right,false,12011);
+ if(helicopter)drawFlow(x,y,r,{x:0,y:-1},helicopter,false,24013);
+ subway.forEach((source,i)=>{let target=source.entrySide===1?ENTRY_RIGHT:ENTRY,dx=target.x-source.x,dy=target.y-source.y,d=Math.hypot(dx,dy)||1;drawFlow(x+source.x*r,y+source.y*r*.58,r*.56,{x:dx/d,y:dy/d},source.remaining,false,36011+i*12007)});
+ drawFlow(x,y,r,EXIT,S.total,true,7319);
 }
 
 function draw(){
@@ -478,9 +489,10 @@ function draw(){
   let offset=r*1.6;line(0,y-x*slope+offset,w,y+(w-x)*slope+offset,2,'#777');
   line(0,y-x*slope+offset+9,w,y+(w-x)*slope+offset+9,2,'#777');
   for(let px=0;px<w;px+=30){let py=y+(px-x)*slope+offset;line(px,py-2,px,py+11,1,'#999')}
-  drawStation(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawStation(x+r*1.5,y+r*.8,Math.min(1.05,r/170));
  }
  drawWaitingCrowd(x,y,r);
+ if(S.meta.site==='main'&&stage.level>=4){drawSubwayEntrance(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawSubwayEntrance(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
+ else if(S.meta.site==='airport'&&detail>=2){drawStation(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawStation(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  // Draw actual simulated visitors approaching the entrance.
  for(let p of people)if(p.state==='approach'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.38),0,time*7+p.phase,p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  ellipse(x+5,y+13,r*1.02,r*.59,'#eee');ellipse(x,y,r,r*.58,'#fff');
@@ -591,6 +603,7 @@ function spawnVisitor(){
  let group=Math.pow(2,Math.min(S.group,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3)));
  let special=specialQueue.shift()||null;
  let source=special?null:arrivalSources[0]||null,entrySide=0,helicopter=false;
+ if(source?.type==='subway')entrySide=source.entrySide||0;
  if(!special&&!source&&S.meta.site==='seaside')entrySide=Math.random()<.5?1:-1;
  if(!special&&!source&&S.meta.site==='airport'){
   let arrival=Math.random();if(arrival<.25)entrySide=-1;else if(arrival<.5)entrySide=1;else{helicopter=true;entrySide=Math.random()<.5?1:-1}
@@ -899,6 +912,16 @@ function releaseFlywheel(dt,target,manual){
  if(speed<desired){let amount=Math.min(S.flywheelStored,dt*(.8+S.flywheel*.1));S.flywheelStored-=amount;speed=Math.min(desired,speed+amount*1.4)}
 }
 
+function advanceSubway(dt){
+ if(S.meta.site!=='main'||S.door<4)return;
+ subwayClock+=dt;
+ while(subwayClock>=22){
+  subwayClock-=22;let remaining=Math.min(24,Math.max(0,1e10-queue));if(!remaining)continue;
+  let entrySide=subwayEntrance++%2,entry=entrySide?ENTRY_RIGHT:ENTRY;
+  queue+=remaining;arrivalSources.push({type:'subway',remaining,x:entrySide?1.5:-1.65,y:entrySide?1.38:.64,entrySide});
+ }
+}
+
 function tick(now){
  let dt=Math.max(0,Math.min(.05,(now-last)/1000));last=Math.max(last,now);
  if(!paused){
@@ -908,6 +931,7 @@ function tick(now){
   let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)*(repairTime>0?1.5:1)));let coast=Math.pow(2.44,perk('flywheelMastery')/3);speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15)/coast);releaseFlywheel(dt,target,space||drag!==null);
   let rotation=speed*dt+manualPending;manualPending=0;let previousAngle=angle;angle+=rotation;
   let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1)*(expansionTime>0?1.6:1));
+  advanceSubway(dt);
   let busInterval=12*(1-.34*Math.min(1,perk('busRoutes')/3));transportClock+=dt;if(transportClock>=busInterval){transportClock-=busInterval;
    let delay=0;for(let route of [{id:'bus',amount:25},{id:'train',amount:200},{id:'plane',amount:S.meta.site==='luxury'?3:1500}])if(S[route.id]>0){let n=routePassengerCount(route);vehicles.push({type:route.id,t:-delay,passengers:n,unloaded:false});delay+=1.5}
   }
