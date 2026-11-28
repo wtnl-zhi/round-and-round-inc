@@ -6,7 +6,7 @@ const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const SETTINGS_KEY='rounddoor-settings-v1';
 const crowdLimits=[60,120,180,300,480,800,1200,1500,2000,5000,20000,100000,200000,500000,1000000];
 const PHYSICAL_CROWD_CAP=2000;
-const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:200000,rotationAssist:true};
+const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:200000,rotationAssist:true,followLastGuest:true};
 let settings={...settingDefaults};
 try{
  const saved=JSON.parse(localStorage.getItem(SETTINGS_KEY));
@@ -16,6 +16,7 @@ try{
   if(Number.isFinite(saved.zoom))settings.zoom=Math.max(.6,Math.min(1.4,saved.zoom));
   if(crowdLimits.includes(saved.crowdLimit))settings.crowdLimit=saved.crowdLimit;
   if(typeof saved.rotationAssist==='boolean')settings.rotationAssist=saved.rotationAssist;
+  if(typeof saved.followLastGuest==='boolean')settings.followLastGuest=saved.followLastGuest;
  }
 }catch(_){}
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch(_){}}
@@ -70,7 +71,7 @@ void main(){
 crowdRenderer=makeCrowdRenderer();
 crowdCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();crowdRenderer=null});
 
-const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,subway:0,train:0,plane:0,routeRevision:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,prizePending:null,deliveryClock:0,deliveryFast:0,gearDiscount:0,research:0,ended:false};
+const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,subway:0,train:0,plane:0,routeRevision:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,prizePending:null,deliveryClock:0,deliveryFast:0,gearDiscount:0,research:0,ended:false,endingUnseen:false};
 let S = {...defaults};
 try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(old.money)) S={...S,...old}; } catch (_) {}
 // Older saves used `rebirth` as an automatic income bonus. Retain that bonus and
@@ -93,7 +94,7 @@ S.meta.totalPlaySeconds=Number.isFinite(S.meta.totalPlaySeconds)?S.meta.totalPla
 S.meta.totalEarned=Number.isFinite(S.meta.totalEarned)?S.meta.totalEarned:0;
 
 let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
-let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0;
+let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0,finaleCamera=null;
 let prizeAnimation=S.prizePending&&typeof S.prizePending==='object'?{...S.prizePending,resultAngle:angle}:null;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
@@ -187,29 +188,52 @@ function buyCheapest(){
 }
 function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;crowdCanvas.width=innerWidth*d;crowdCanvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);if(crowdRenderer){crowdRenderer.gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);crowdRenderer.gl.useProgram(crowdRenderer.program)}}
 addEventListener('resize',resize); resize();
-function geo(){
+function baseGeo(){
  let w=innerWidth,h=innerHeight,cap=12+(perk('expansionPermit')?4:0),r=Math.min(w*.16,h*.29,310)*(1+Math.min(S.door,cap)*.04);
  if(w<700)r=Math.min(w*.26,h*.17)*(1+Math.min(S.door,cap)*.025);
  r*=settings.zoom;return {w,h,x:w*.5,y:h*.47,r};
 }
+function geo(){
+ let frame=baseGeo(),camera=finaleCamera;if(!camera)return frame;
+ if(camera.phase==='return'){
+  let progress=Math.max(0,Math.min(1,camera.t/camera.duration)),ease=progress*progress*(3-2*progress),zoom=camera.frame.zoom+(1-camera.frame.zoom)*ease;
+  return {...frame,x:camera.frame.x+(frame.x-camera.frame.x)*ease,y:camera.frame.y+(frame.y-camera.frame.y)*ease,r:frame.r*zoom};
+ }
+ let r=frame.r*camera.zoom,target=camera.target;
+ return {...frame,x:frame.w*.5-(target?.x||0)*r,y:frame.h*.55-(target?.y||0)*r*.58,r};
+}
+function finishEndingPresentation(){finaleCamera=null;document.body.classList.remove('finale-active');paused=true;showRecord();save();renderUI();$('#endingModal').classList.add('open')}
+function startFinaleCamera(visitor){
+ S.endingUnseen=true;clearManualInput();
+ if(!settings.followLastGuest||!visitor){finishEndingPresentation();return}
+ finaleCamera={phase:'follow',t:0,duration:1.9,zoom:.48,target:visitor};
+ document.body.classList.add('finale-active');paused=false;save();
+}
+function advanceFinaleCamera(dt){
+ let camera=finaleCamera;if(!camera)return;
+ camera.t+=dt;
+ if(camera.phase==='follow'&&((camera.t>=.5&&camera.target?.state==='done')||camera.t>=3.2)){
+  let frame=geo(),normal=baseGeo();camera.frame={x:frame.x,y:frame.y,zoom:frame.r/normal.r};camera.phase='return';camera.t=0;
+ }else if(camera.phase==='return'&&camera.t>=camera.duration)finishEndingPresentation();
+}
 function pos(e){let g=geo();return {a:Math.atan2((e.clientY-g.y)/.58,e.clientX-g.x),d:Math.hypot(e.clientX-g.x,(e.clientY-g.y)/.58)}}
-canvas.onpointerdown=e=>{if(paused)return;if(popBalloonAt(e.clientX,e.clientY))return;let p=pos(e);if(p.d<geo().r*1.3){drag=p.a;pointerPos={x:e.clientX,y:e.clientY};sinceDragMove=0;canvas.setPointerCapture(e.pointerId)}};
+canvas.onpointerdown=e=>{if(paused||finaleCamera)return;if(popBalloonAt(e.clientX,e.clientY))return;let p=pos(e);if(p.d<geo().r*1.3){drag=p.a;pointerPos={x:e.clientX,y:e.clientY};sinceDragMove=0;canvas.setPointerCapture(e.pointerId)}};
 canvas.onpointermove=e=>{
- if(drag===null||paused)return;
+ if(drag===null||paused||finaleCamera)return;
  pointerPos={x:e.clientX,y:e.clientY};let p=pos(e),d=p.a-drag;if(d>Math.PI)d-=Math.PI*2;if(d< -Math.PI)d+=Math.PI*2;
  // Forward strokes drive the flywheel, backward strokes brake it.
  if(d>0)speed=Math.min(manualSpeedCap(),speed+d*(1.8+S.gear*.2)*manualMultiplier()); else speed=Math.max(0,speed+d*(1.8+S.gear*.2));
  if(Math.abs(d)>.005)sinceDragMove=0;if(d>0){manualPending=Math.min(1.2,manualPending+d*.35);registerManualWork(d)}else if(d<-.005)unlockAchievement('wrongWay',true);drag=p.a;
 };
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;pointerPos=null;sinceDragMove=0};
-canvas.addEventListener('wheel',e=>{if(paused||drag!==null)return;e.preventDefault();settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+(e.deltaY<0?.05:-.05))*20)/20));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();draw()}, {passive:false});
+canvas.addEventListener('wheel',e=>{if(paused||finaleCamera||drag!==null)return;e.preventDefault();settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+(e.deltaY<0?.05:-.05))*20)/20));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();draw()}, {passive:false});
 addEventListener('keydown',e=>{
  if($('#routesModal').classList.contains('open')){
   if(e.key==='Escape'||e.key==='1'){$('#closeRoutes').click();return}
   if(/^[2-5]$/.test(e.key)){let route=routes[Number(e.key)-2],button=route&&$(`[data-route="${route.id}"]`);if(button&&!button.disabled)button.click()}
   return;
  }
- if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(e.key.toLowerCase()==='c'&&perk('adminTeam'))buyCheapest();if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}
+ if(paused||finaleCamera)return;if(e.code==='Space'){e.preventDefault();space=true}if(e.key.toLowerCase()==='c'&&perk('adminTeam'))buyCheapest();if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}
 });
 addEventListener('keyup',e=>{if(e.code==='Space')space=false});
 addEventListener('blur',()=>{space=false;drag=null;pointerPos=null;sinceDragMove=0});
@@ -232,15 +256,15 @@ function renderRoutes(){
  $('#routes').innerHTML=routes.map(r=>{let c=price(r),info=siteRouteInfo[S.meta.site]?.[r.id],label=routeLabel(r.id),description=info?.[1]||'增加这条路线带来的访客',icon=info?.[2]||'◖';return `<button data-route="${r.id}" ${S.money<c?'disabled':''}><b><span class="route-icon">${icon}</span>${label} · Lv.${S[r.id]}　◉ ${fmt(c)}</b><small>${description}</small></button>`}).join('');
  document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{let r=routes.find(v=>v.id===b.dataset.route),c=price(r);if(S.money>=c){S.money-=c;S[r.id]++;S.upgradesBought++;countUpgrade();save();renderRoutes();renderUI();say(routeLabel(r.id)+' 升级成功')}});
 }
-$('#endless').onclick=()=>{paused=false;last=performance.now();$('#endingModal').classList.remove('open')};
+$('#endless').onclick=()=>{S.endingUnseen=false;save();paused=false;last=performance.now();$('#endingModal').classList.remove('open')};
 $('#closeRoutes').onclick=()=>{paused=false;last=performance.now();$('#routesModal').classList.remove('open')};
 $('#routesModal').oncontextmenu=e=>{e.preventDefault();$('#closeRoutes').click()};
-$('#pause').onclick=()=>{paused=true;clearManualInput();$('#pauseBranch').hidden=!S.meta.records.some(r=>r.branch===S.meta.branch);$('#modal').classList.add('open')};
+$('#pause').onclick=()=>{if(finaleCamera)return;paused=true;clearManualInput();$('#pauseBranch').hidden=!S.meta.records.some(r=>r.branch===S.meta.branch);$('#modal').classList.add('open')};
 $('#resume').onclick=()=>{paused=false;last=performance.now();$('#modal').classList.remove('open')};
 function applySettings(){
  document.body.style.filter=(settings.theme==='dark'?'invert(1) ':'')+'brightness('+(settings.brightness/100)+')';
  $('#themeSelect').value=settings.theme;$('#brightness').value=settings.brightness;$('#brightnessValue').textContent=settings.brightness+'%';
- $('#rotationAssist').checked=settings.rotationAssist;
+ $('#rotationAssist').checked=settings.rotationAssist;$('#followLastGuest').checked=settings.followLastGuest;
  $('#zoom').value=Math.round(settings.zoom*100);$('#zoomValue').textContent=Math.round(settings.zoom*100)+'%';$('#crowdLimit').value=String(settings.crowdLimit);
  draw();
 }
@@ -251,6 +275,7 @@ $('#closeSettings').onclick=()=>{$('#settingsModal').classList.remove('open');$(
 $('#themeSelect').onchange=e=>{settings.theme=e.target.value==='dark'?'dark':'light';if(settings.theme==='dark')unlockAchievement('lightsOut',true);saveSettings();applySettings()};
 $('#brightness').oninput=e=>{settings.brightness=Math.max(60,Math.min(100,Number(e.target.value)));saveSettings();applySettings()};
 $('#rotationAssist').onchange=e=>{settings.rotationAssist=e.target.checked;saveSettings()};
+$('#followLastGuest').onchange=e=>{settings.followLastGuest=e.target.checked;saveSettings()};
 $('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.value)/100));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();applySettings()};
 $('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if(crowdLimits.includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
@@ -716,7 +741,7 @@ function awardAdmission(n,visitor=null){
  if(giantBonus)say('巨人入场：额外收入 +'+fmt(giantBonus));
  if(vipTip)say('贵宾入场：额外小费 +'+fmt(vipTip));
  let g=geo();if(Math.random()<.45)particles.push({x:g.x+(Math.random()-.5)*g.r,y:g.y-g.r*.45,text:'+'+fmt(income),life:1});
- if(S.total>=HUMANITY&&!S.ended){S.ended=true;paused=true;unlockAchievement('closingTime',true);if(S.runSeconds<=180)S.meta.fastRunPending=1;if(S.runSeconds<=60)S.meta.fastRunPending=2;if(!S.meta.records.some(r=>r.branch===S.meta.branch)){let previous=S.meta.records.at(-1),points=trustPoints(S.runSeconds);S.meta.points+=points;S.meta.records.push({branch:S.meta.branch,site:S.meta.site,seconds:S.runSeconds,upgrades:S.upgradesBought,flung:S.flungTotal,combo:S.bestCombo,points});if(previous&&S.runSeconds<previous.seconds)unlockAchievement('knowHow',true);checkGameAchievements(true)}showRecord();save();$('#endingModal').classList.add('open')}
+ if(S.total>=HUMANITY&&!S.ended){S.ended=true;unlockAchievement('closingTime',true);if(S.runSeconds<=180)S.meta.fastRunPending=1;if(S.runSeconds<=60)S.meta.fastRunPending=2;if(!S.meta.records.some(r=>r.branch===S.meta.branch)){let previous=S.meta.records.at(-1),points=trustPoints(S.runSeconds);S.meta.points+=points;S.meta.records.push({branch:S.meta.branch,site:S.meta.site,seconds:S.runSeconds,upgrades:S.upgradesBought,flung:S.flungTotal,combo:S.bestCombo,points});if(previous&&S.runSeconds<previous.seconds)unlockAchievement('knowHow',true);checkGameAchievements(true)}startFinaleCamera(visitor)}
 }
 
 // Visitors are physical circles in the unprojected floor plane. Rendering merely
@@ -1114,6 +1139,11 @@ function advanceSubway(dt){
 
 function tick(now){
  let dt=Math.max(0,Math.min(.05,(now-last)/1000));last=Math.max(last,now);
+ if(finaleCamera&&!paused){
+  time+=dt;let target=finaleCamera.target;
+  if(target?.state==='exit'){target.x+=EXIT.x*dt*.9;target.y+=EXIT.y*dt*.9;if(Math.hypot(target.x,target.y)>3)target.state='done'}
+  advanceFinaleCamera(dt);draw();requestAnimationFrame(tick);return;
+ }
  if(!paused){
   time+=dt;S.runSeconds+=dt;S.meta.totalPlaySeconds=(S.meta.totalPlaySeconds||0)+dt;groundShake=Math.max(0,groundShake-dt*7);updateEvents(dt);S.gulpTime=Math.max(0,S.gulpTime-dt);
   if(drag!==null)sinceDragMove+=dt;let assistedHold=settings.rotationAssist&&(space||(drag!==null&&sinceDragMove>.2));if(assistedHold)applyManualHold(dt);
@@ -1140,5 +1170,5 @@ function tick(now){
  }
  requestAnimationFrame(tick);
 }
-window.mainGameBridge={pause(){paused=true;clearManualInput()},resume(){paused=false;last=performance.now();renderUI();draw()},grantOrbitalGift(){S.meta.orbitalGift=true;save();draw()},hasOrbitalGift(){return Boolean(S.meta.orbitalGift)}};
-setInterval(save,5000);renderUI();applySettings();if(prizeAnimation)renderPrizeWheel();requestAnimationFrame(tick);
+window.mainGameBridge={pause(){if(finaleCamera)return;paused=true;clearManualInput()},resume(){paused=false;last=performance.now();renderUI();draw()},grantOrbitalGift(){S.meta.orbitalGift=true;save();draw()},hasOrbitalGift(){return Boolean(S.meta.orbitalGift)}};
+setInterval(save,5000);renderUI();applySettings();if(prizeAnimation)renderPrizeWheel();if(S.endingUnseen){paused=true;showRecord();$('#endingModal').classList.add('open')}requestAnimationFrame(tick);
