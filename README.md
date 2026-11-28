@@ -10,4 +10,4 @@
 
 运行：在项目目录执行 `python3 -m http.server 8765`，打开 <http://localhost:8765>。自动测试需安装 Playwright 和 Chromium；运行 `for test in tests/*.cjs; do node "$test" || exit 1; done`。
 
-参考：[Steam 官方页面](https://store.steampowered.com/app/5455960/Round_and_Round_Inc/)；[官方更新记录与支线预告](https://steamcommunity.com/app/5455960)；[官方截图与预告](https://steamdb.info/app/5455960/screenshots/)。本项目未使用原作素材。
+参考：[Steam 官方页面](https://store.steampowered.com/app/5455960/Round_and_Round_Inc/)；[官方更新记录与支线预告](https://steamcommunity.com/app/5455960)；[官方截图与预告](https://steamdb.info/app/5455960/screenshots/)；[实际游戏截图汇总（含合同界面）](https://playtester.io/round-and-round-inc)。合同卡片比例、单色图标和淡化场景按截图重新绘制；本项目未使用原作素材。
