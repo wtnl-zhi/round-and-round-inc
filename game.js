@@ -70,13 +70,14 @@ void main(){
 crowdRenderer=makeCrowdRenderer();
 crowdCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();crowdRenderer=null});
 
-const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,subway:0,train:0,plane:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,deliveryClock:0,deliveryFast:0,gearDiscount:0,research:0,ended:false};
+const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,subway:0,train:0,plane:0,routeRevision:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,deliveryClock:0,deliveryFast:0,gearDiscount:0,research:0,ended:false};
 let S = {...defaults};
 try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(old.money)) S={...S,...old}; } catch (_) {}
 // Older saves used `rebirth` as an automatic income bonus. Retain that bonus and
 // offer the same amount as spendable energy once, without migrating it again.
 if(!S.meta) S.meta={energy:S.rebirth||0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0};
-S.meta={energy:0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0,...S.meta};
+S.meta={energy:0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0,adminSkips:[],...S.meta};
+if((S.routeRevision||0)<1){S.train=(S.train||0)+(S.subway||0);S.subway=0;for(let id of ['bus','train','plane'])S[id]=Math.max(S[id]||0,S.promotion||0);S.routeRevision=1}
 S.meta.totalAdmitted=Number.isFinite(S.meta.totalAdmitted)?S.meta.totalAdmitted:S.total;
 S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||0;S.flungTotal=Number(S.flungTotal)||0;S.bestCombo=Number(S.bestCombo)||0;
 
@@ -96,7 +97,7 @@ const upgrades=[
  {id:'research',name:'流体研究',icon:'▽',base:2500,scale:1.8,desc:'研究旋转门的一般解'}
 ];
 const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?(n/1000).toFixed(1)+'K':Math.floor(n).toLocaleString('zh-CN');
-const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id])*(u.id==='promotion'?1-Math.min(.5,S.gearDiscount||0):1));
+const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id])*(['promotion','bus','train','plane'].includes(u.id)?1-Math.min(.5,S.gearDiscount||0):1));
 const buildingStages=[
  {level:0,name:'街角小店'}, {level:2,name:'百货商店'},
  {level:4,name:'购物中心'}, {level:6,name:'总部大楼'},
@@ -112,11 +113,13 @@ function renderUI(){
  $('#percent').textContent=(S.total/HUMANITY*100).toFixed(6);
  $('#toolbar').innerHTML=upgrades.filter(u=>u.id!=='research'||perk('flowLab')).map((u,i)=>{
   let reb=u.id==='rebirth', routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(), c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u), can=reb?true:(routeMenu||S.money>=c);
-  return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" title="${u.desc} · 等级 ${S[u.id]}" ${can?'':'disabled'} aria-label="${u.name}">${u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
+  let skipped=perk('adminTeam')&&(S.meta.adminSkips||[]).includes(u.id);
+  return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" class="${skipped?'admin-skipped':''}" title="${u.desc} · 等级 ${S[u.id]}${skipped?' · 行政团队已跳过':''}" ${can?'':'disabled'} aria-label="${u.name}">${u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
  }).join('');
  document.querySelectorAll('[data-id]').forEach(b=>{
   const id=b.dataset.id;
   b.onclick=()=>{if(!bulkRepeat)buy(id);bulkRepeat=false};
+  b.oncontextmenu=e=>{if(!perk('adminTeam'))return;e.preventDefault();let skips=new Set(S.meta.adminSkips||[]);if(skips.has(id))skips.delete(id);else skips.add(id);S.meta.adminSkips=[...skips];save();renderUI();say(skips.has(id)?'行政团队：已跳过 '+upgrades.find(u=>u.id===id)?.name:'行政团队：恢复购买 '+upgrades.find(u=>u.id===id)?.name)};
   b.onpointerdown=()=>{if(!perk('bulkApproval'))return;clearBulkBuy();bulkRepeat=false;bulkDelay=setTimeout(()=>{bulkRepeat=true;bulkInterval=setInterval(()=>buy(id),130)},380)};
  });
  let active=[];if(rushTime>0)active.push('客流高峰 '+Math.ceil(rushTime)+'秒');if(expansionTime>0)active.push('扩建庆典 +60% 来客 '+Math.ceil(expansionTime)+'秒');if(festivalTime>0)active.push('节庆票价 +50% '+Math.ceil(festivalTime)+'秒');if(repairTime>0)active.push('维修机器人 +50% 自动驱动 '+Math.ceil(repairTime)+'秒');
@@ -144,7 +147,7 @@ function buy(id){
 function clearBulkBuy(){clearTimeout(bulkDelay);clearInterval(bulkInterval);bulkDelay=0;bulkInterval=0;if(bulkRepeat)setTimeout(()=>bulkRepeat=false,0)}
 addEventListener('pointerup',clearBulkBuy);addEventListener('pointercancel',clearBulkBuy);addEventListener('blur',clearBulkBuy);
 function buyCheapest(){
- let candidates=upgrades.filter(u=>u.id!=='rebirth'&&u.id!=='research'&&!(u.id==='promotion'&&S.promotion>=3)).map(u=>({u,c:price(u)})).filter(v=>S.money>=v.c).sort((a,b)=>a.c-b.c);
+ let candidates=upgrades.filter(u=>u.id!=='rebirth'&&u.id!=='research'&&!(u.id==='promotion'&&S.promotion>=routePromotionLevel())&&!(S.meta.adminSkips||[]).includes(u.id)).map(u=>({u,c:price(u)})).filter(v=>S.money>=v.c).sort((a,b)=>a.c-b.c);
  if(candidates.length){buy(candidates[0].u.id);say('行政团队：已购买 '+candidates[0].u.name)}else say('行政团队：目前没有可购买的升级');
 }
 function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;crowdCanvas.width=innerWidth*d;crowdCanvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);if(crowdRenderer){crowdRenderer.gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);crowdRenderer.gl.useProgram(crowdRenderer.program)}}
@@ -165,22 +168,38 @@ canvas.onpointermove=e=>{
 };
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;pointerPos=null;sinceDragMove=0};
 canvas.addEventListener('wheel',e=>{if(paused||drag!==null)return;e.preventDefault();settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+(e.deltaY<0?.05:-.05))*20)/20));saveSettings();draw()}, {passive:false});
-addEventListener('keydown',e=>{if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(e.key.toLowerCase()==='c'&&perk('adminTeam'))buyCheapest();if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}});
+addEventListener('keydown',e=>{
+ if($('#routesModal').classList.contains('open')){
+  if(e.key==='Escape'||e.key==='1'){$('#closeRoutes').click();return}
+  if(/^[2-5]$/.test(e.key)){let route=routes[Number(e.key)-2],button=route&&$(`[data-route="${route.id}"]`);if(button&&!button.disabled)button.click()}
+  return;
+ }
+ if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(e.key.toLowerCase()==='c'&&perk('adminTeam'))buyCheapest();if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}
+});
 addEventListener('keyup',e=>{if(e.code==='Space')space=false});
 addEventListener('blur',()=>{space=false;drag=null;pointerPos=null;sinceDragMove=0});
-const routes=[{id:'promotion',name:'步行访客',base:10,scale:1.55},{id:'bus',name:'公交车',base:150,scale:1.8},{id:'subway',name:'地铁',base:650,scale:1.9},{id:'train',name:'列车',base:1500,scale:2},{id:'plane',name:'飞机',base:15000,scale:2.2}];
+const routes=[{id:'promotion',name:'步行访客',base:10,scale:1.55},{id:'bus',name:'公交车',base:150,scale:1.8},{id:'train',name:'列车',base:1500,scale:2},{id:'plane',name:'飞机',base:15000,scale:2.2}];
 function clearManualInput(){space=false;drag=null;pointerPos=null;sinceDragMove=0;manualPending=0}
+const siteRouteInfo={
+ seaside:{promotion:['海滩步行客','访客从海滩两端沿岸走来','♟'],bus:['水上出租','近岸接驳，带来小批访客','⌁'],train:['登陆船','沿海滩卸下成群访客','⚓'],plane:['游轮','从海上带来大量访客','◉']},
+ luxury:{promotion:['到店顾客','顾客步行进入精品店','♟'],bus:['轿车','精品店门前接送访客','▰'],train:['豪华大巴','一次送来一大群顾客','▰'],plane:['贵宾车队','贵宾会等旋转门降速后下车','♛']},
+ airport:{promotion:['航站楼旅客','旅客从航站楼两端步行到达','♟'],bus:['战斗机','战机靠泊后释放旅客','✦'],train:['客机','航班沿停机坪送来乘客','✈'],plane:['大型客机','宽体客机带来最多旅客','✈']}
+};
 function routeLabel(id){
- let labels=S.meta.site==='seaside'?{bus:'水上出租',subway:'海底快线',train:'登陆船',plane:'游轮'}:S.meta.site==='luxury'?{bus:'轿车',subway:'地下铁',train:'大巴',plane:'贵宾车队'}:S.meta.site==='airport'?{bus:'直升机',subway:'机场快线',train:'客机',plane:'大型客机'}:{};
- return labels[id]||routes.find(r=>r.id===id)?.name||id;
+ return siteRouteInfo[S.meta.site]?.[id]?.[0]||routes.find(r=>r.id===id)?.name||id;
+}
+function routePassengerCount(route){
+ let routeBonus=(1+.357*Math.min(perk('busRoutes'),3))*(1+contract('promotion')*.25),n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45))*routeBonus;
+ return S.meta.site==='luxury'&&route.id==='plane'?Math.min(10,Math.max(3,Math.round(n))):n;
 }
 function openRoutes(){paused=true;clearManualInput();$('#routesModal').classList.add('open');renderRoutes()}
 function renderRoutes(){
- $('#routes').innerHTML=routes.map(r=>{let c=price(r);return `<button data-route="${r.id}" ${S.money<c?'disabled':''}>${routeLabel(r.id)} · Lv.${S[r.id]}　◉ ${fmt(c)}</button>`}).join('');
- document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{let r=routes.find(v=>v.id===b.dataset.route),c=price(r);if(S.money>=c){S.money-=c;S[r.id]++;S.upgradesBought++;save();renderRoutes();renderUI();say(r.name+' 升级成功')}});
+ $('#routes').innerHTML=routes.map(r=>{let c=price(r),info=siteRouteInfo[S.meta.site]?.[r.id],label=routeLabel(r.id),description=info?.[1]||'增加这条路线带来的访客',icon=info?.[2]||'◖';return `<button data-route="${r.id}" ${S.money<c?'disabled':''}><b><span class="route-icon">${icon}</span>${label} · Lv.${S[r.id]}　◉ ${fmt(c)}</b><small>${description}</small></button>`}).join('');
+ document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{let r=routes.find(v=>v.id===b.dataset.route),c=price(r);if(S.money>=c){S.money-=c;S[r.id]++;S.upgradesBought++;save();renderRoutes();renderUI();say(routeLabel(r.id)+' 升级成功')}});
 }
 $('#endless').onclick=()=>{paused=false;last=performance.now();$('#endingModal').classList.remove('open')};
 $('#closeRoutes').onclick=()=>{paused=false;last=performance.now();$('#routesModal').classList.remove('open')};
+$('#routesModal').oncontextmenu=e=>{e.preventDefault();$('#closeRoutes').click()};
 $('#pause').onclick=()=>{paused=true;clearManualInput();$('#pauseBranch').hidden=!S.meta.records.some(r=>r.branch===S.meta.branch);$('#modal').classList.add('open')};
 $('#resume').onclick=()=>{paused=false;last=performance.now();$('#modal').classList.remove('open')};
 function applySettings(){
@@ -259,12 +278,13 @@ function renderWorkshop(){
 }
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
- S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;S.promotion=perk('regulars')?2:0;
+ S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;S.promotion=perk('regulars')?2:0;if(perk('regulars'))S.bus=S.train=S.plane=2;
  queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];spawnCredit=0;particles=[];transportClock=0;S.prizeTickets=0;S.prizeClock=0;S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
-function showRecord(){let record=S.meta.records.at(-1);$('#endingRecord').textContent=record?`分店 ${record.branch} · 营业 ${Math.floor(record.seconds/60)} 分 ${Math.floor(record.seconds%60)} 秒 · 升级 ${record.upgrades} 次 · 甩飞 ${fmt(record.flung)} 人 · 最高连击 ${fmt(record.combo||0)} · 获得 1 加盟点`:'已经接待 82 亿人。';try{draw();$('#endingPhoto').src=$('#scene').toDataURL('image/png')}catch{$('#endingPhoto').removeAttribute('src')}}
+function trustPoints(seconds){return 1+(seconds<=80*60?1:0)+(seconds<=48*60?1:0)}
+function showRecord(){let record=S.meta.records.at(-1);$('#endingRecord').textContent=record?`分店 ${record.branch} · 营业 ${Math.floor(record.seconds/60)} 分 ${Math.floor(record.seconds%60)} 秒 · 升级 ${record.upgrades} 次 · 甩飞 ${fmt(record.flung)} 人 · 最高连击 ${fmt(record.combo||0)} · 获得 ${record.points||1} 加盟点`:'已经接待 82 亿人。';try{draw();$('#endingPhoto').src=$('#scene').toDataURL('image/png')}catch{$('#endingPhoto').removeAttribute('src')}}
 function openBranch(){paused=true;clearManualInput();$('#endingModal').classList.remove('open');$('#modal').classList.remove('open');$('#branchModal').classList.add('open');selectedSite='seaside';renderBranch()}
 function renderBranch(){
  $('#branchPoints').textContent=`可用加盟点：${S.meta.points} · 已完成分店：${S.meta.records.length}`;
@@ -291,7 +311,8 @@ function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false){
  ctx.save();ctx.translate(x,y);ctx.scale(z,z);ellipse(3,4,5,2.5,'#ddd');ctx.rotate(tilt);
  let step=Math.sin(walk)*2,limbs=[[-1,-3,-3-step,2],[1,-3,3+step,2],[-4,-9,-5+step,-4],[4,-9,5-step,-4]];
  for(let [x1,y1,x2,y2] of limbs){line(x1,y1,x2,y2,3.1,'#fff');line(x1,y1,x2,y2,1.45,'#111')}
- ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(-4,-12,8,10,3);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=.7;ctx.stroke();ellipse(0,-15,4,4,'#111','#fff',.7);ellipse(-1.1,-16.3,1.05,1.1,'#555');
+ let vip=special==='vip';ctx.fillStyle=vip?'#fff':'#111';ctx.beginPath();ctx.roundRect(-4,-12,8,10,3);ctx.fill();ctx.strokeStyle=vip?'#111':'#fff';ctx.lineWidth=.7;ctx.stroke();ellipse(0,-15,4,4,vip?'#fff':'#111',vip?'#111':'#fff',.7);ellipse(-1.1,-16.3,1.05,1.1,vip?'#ddd':'#555');
+ if(vip){ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=.8;ctx.beginPath();ctx.roundRect(4,-24,20,9,3);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(6,-15);ctx.lineTo(4,-12);ctx.lineTo(9,-15);ctx.fill();ctx.fillStyle='#111';ctx.font='bold 6px sans-serif';ctx.fillText('VIP',7,-18)}
  if(special==='courier'){ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.fillRect(3,-10,6,6);ctx.strokeRect(3,-10,6,6)}
  if(special==='guide'){line(5,-18,5,-5,1.2);ctx.fillStyle='#111';ctx.fillRect(5,-18,6,4)}
  if(special==='idol'){ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.fillText('★',-5,-22)}
@@ -437,15 +458,25 @@ function draw(){
   ctx.save();ctx.translate(vx,vy);ctx.rotate(Math.atan(.43));ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=2;
   if(v.type==='subway'){
    ctx.beginPath();ctx.roundRect(-45,-13,90,27,8);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.fillRect(-15,-18,30,5);ctx.fillStyle='#fff';for(let j=-35;j<=25;j+=15)ctx.fillRect(j,-8,10,8);ellipse(-28,16,5,4,'#111');ellipse(28,16,5,4,'#111');
-  }else if(S.meta.site==='seaside'){
-   let length=v.type==='plane'?108:v.type==='train'?85:65;
+   }else if(S.meta.site==='seaside'){
+   let length=v.type==='plane'?108:v.type==='train'?85:52;
    ctx.beginPath();ctx.moveTo(-length/2,-3);ctx.lineTo(length/2,-3);ctx.lineTo(length/2-11,11);ctx.lineTo(-length/2+10,11);ctx.closePath();ctx.fill();ctx.stroke();
    ctx.fillRect(-length*.22,-15,length*.43,12);ctx.strokeRect(-length*.22,-15,length*.43,12);
    for(let j=-length*.17;j<length*.2;j+=12)ctx.strokeRect(j,-12,8,6);
+  }else if(S.meta.site==='luxury'&&v.type==='plane'){
+   for(let offset of [-27,0,27]){ctx.save();ctx.translate(offset,offset===0?0:offset>0?6:-6);ctx.beginPath();ctx.roundRect(-18,-9,36,17,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.fillRect(-8,-6,11,4);ellipse(-11,9,3,2,'#111');ellipse(11,9,3,2,'#111');ctx.fillStyle='#fff';ctx.restore()}
+   ctx.fillStyle='#111';ctx.font='bold 7px sans-serif';ctx.textAlign='center';ctx.fillText('VIP',0,-14);ctx.textAlign='start';
   }else if(S.meta.site==='airport'&&v.type==='bus'){
-   ctx.beginPath();ctx.ellipse(0,-2,22,12,0,0,Math.PI*2);ctx.fill();ctx.stroke();line(-20,-3,-38,-10,2);line(-38,-10,-38,-18,2);line(-8,12,16,12,2);line(0,-15,0,-20,2);line(-27,-20,27,-20,2);
-  }else if(v.type==='plane'||(S.meta.site==='airport'&&v.type==='train')){
+   // Fighter jet silhouette.
+   ctx.beginPath();ctx.moveTo(-32,0);ctx.lineTo(-5,-4);ctx.lineTo(3,-18);ctx.lineTo(9,-18);ctx.lineTo(8,-5);ctx.lineTo(31,-1);ctx.lineTo(31,2);ctx.lineTo(8,5);ctx.lineTo(9,17);ctx.lineTo(3,17);ctx.lineTo(-5,5);ctx.closePath();ctx.fill();ctx.stroke();line(-22,0,25,0,1,'#555');
+  }else if(S.meta.site==='airport'&&(v.type==='train'||v.type==='plane')){
+   let jumbo=v.type==='plane';ctx.save();ctx.scale(jumbo?1.16:.86,jumbo?1.15:.88);
    ctx.beginPath();ctx.moveTo(-45,0);ctx.lineTo(-12,-5);ctx.lineTo(0,-21);ctx.lineTo(8,-21);ctx.lineTo(5,-5);ctx.lineTo(32,-4);ctx.quadraticCurveTo(48,0,32,4);ctx.lineTo(5,5);ctx.lineTo(8,21);ctx.lineTo(0,21);ctx.lineTo(-12,5);ctx.closePath();ctx.fill();ctx.stroke();
+   for(let j=-24;j<25;j+=9){ctx.fillStyle='#111';ctx.fillRect(j,-2,4,1.2)}
+   if(jumbo){ctx.beginPath();ctx.ellipse(-17,0,3,3,0,0,Math.PI*2);ctx.ellipse(-6,0,3,3,0,0,Math.PI*2);ctx.fillStyle='#111';ctx.fill()}
+   ctx.restore();
+  }else if(v.type==='plane'){
+   ctx.beginPath();ctx.moveTo(-48,-5);ctx.quadraticCurveTo(-54,-11,-42,-13);ctx.lineTo(32,-13);ctx.lineTo(51,-5);ctx.lineTo(51,7);ctx.lineTo(30,13);ctx.lineTo(-40,13);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#111';for(let j=-34;j<32;j+=12)ctx.fillRect(j,-6,7,4);ctx.fillStyle='#fff';
   }else{
    let length=S.meta.site==='luxury'&&v.type==='bus'?50:v.type==='train'?110:70;
    ctx.beginPath();ctx.roundRect(-length/2,-14,length,25,5);ctx.fill();ctx.stroke();
@@ -469,12 +500,13 @@ function awardAdmission(n,visitor=null){
  let researchBonus=1+Math.min(2,S.research*.12),feeNegotiation=Math.pow(2.07,perk('feeNegotiation')/3),crankBonus=manualCranking?Math.pow(1.8,perk('crank')/3):1,vipBonus=visitor?.special==='idol'&&perk('vipInvitations')?3.38:1,busBonus=visitor?.source==='bus'&&contract('busCompany')?1.3:1;
  let perGuest=(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*feeNegotiation*researchBonus*siteBonus*(festivalTime>0?1.5:1)*(1+comboBonus());
  let giantBonus=visitor?.special==='giant'?Math.max(perGuest*12,rate*3*perGuest*crankBonus):0;
- let income=n*perGuest*crankBonus*vipBonus*busBonus+giantBonus;
+ let vipTip=visitor?.special==='vip'?n*perGuest*.5:0,income=n*perGuest*crankBonus*vipBonus*busBonus+giantBonus+vipTip;
  if(visitor?.special==='courier'&&visitor.remaining>0){let tip=Math.max(20,(1+S.fee)*10);income+=tip;say('快递准时送达！小费 +'+fmt(tip))}
  S.money+=income;
  if(giantBonus)say('巨人入场：额外收入 +'+fmt(giantBonus));
+ if(vipTip)say('贵宾入场：额外小费 +'+fmt(vipTip));
  let g=geo();if(Math.random()<.45)particles.push({x:g.x+(Math.random()-.5)*g.r,y:g.y-g.r*.45,text:'+'+fmt(income),life:1});
- if(S.total>=HUMANITY&&!S.ended){S.ended=true;paused=true;if(!S.meta.records.some(r=>r.branch===S.meta.branch)){S.meta.points++;S.meta.records.push({branch:S.meta.branch,site:S.meta.site,seconds:S.runSeconds,upgrades:S.upgradesBought,flung:S.flungTotal,combo:S.bestCombo})}showRecord();save();$('#endingModal').classList.add('open')}
+ if(S.total>=HUMANITY&&!S.ended){S.ended=true;paused=true;if(!S.meta.records.some(r=>r.branch===S.meta.branch)){let points=trustPoints(S.runSeconds);S.meta.points+=points;S.meta.records.push({branch:S.meta.branch,site:S.meta.site,seconds:S.runSeconds,upgrades:S.upgradesBought,flung:S.flungTotal,combo:S.bestCombo,points})}showRecord();save();$('#endingModal').classList.add('open')}
 }
 
 // Visitors are physical circles in the unprojected floor plane. Rendering merely
@@ -506,7 +538,7 @@ function spawnVisitor(){
  let x=source?source.x+(Math.random()-.5)*.25:entry.x*dist+entry.y*lane;
  let y=source?source.y+(Math.random()-.5)*.25:entry.y*dist-entry.x*lane;
  let airport=S.meta.site==='airport';
- people.push({state:'approach',x,y,weight,lane,entrySide,source:source?.type||'walk',phase:Math.random()*6,turn:0,collisions:0,special:special?.type||'',remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .15 : PERSON_RADIUS,stepClock:0,jump:0,deadline:airport?45:0,suitcase:airport,heliTime:helicopter?1.1:0});
+ people.push({state:'approach',x,y,weight,lane,entrySide,source:special?.type==='vip'?'vip':source?.type||'walk',phase:Math.random()*6,turn:0,collisions:0,special:special?.type||'',remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .15 : PERSON_RADIUS,stepClock:0,jump:0,deadline:airport?45:0,suitcase:airport,heliTime:helicopter?1.1:0});
  return true;
 }
 function startFlying(p,omega){
@@ -679,7 +711,7 @@ function resolveTrafficContacts(){
  let g=geo(),norm=Math.hypot(1,.43),ax=1/norm,ay=.43/norm,nx=-.43/norm,ny=1/norm;
  for(let v of vehicles){
   if(v.t<0||v.t>=8)continue;
-  let center=vehiclePosition(v),halfLength=v.type==='train'||v.type==='subway'?52:v.type==='plane'?48:36,halfWidth=v.type==='train'?14:12;
+  let center=vehiclePosition(v),halfLength=v.type==='train'||v.type==='subway'?52:v.type==='plane'&&S.meta.site==='luxury'?58:v.type==='plane'?48:36,halfWidth=v.type==='train'?14:12;
   for(let p of people){
    if(p.state!=='approach'&&p.state!=='inside')continue;
    let px=g.x+p.x*g.r,py=g.y+p.y*g.r*.58,dx=px-center.x,dy=py-center.y,along=dx*ax+dy*ay,side=dx*nx+dy*ny;
@@ -690,8 +722,20 @@ function resolveTrafficContacts(){
   }
  }
 }
+function unloadVehicle(v){
+ let n=Math.min(Math.floor(v.passengers),Math.max(0,Math.floor(1e10-queue)));v.unloaded=true;
+ if(n<=0)return;
+ let g=geo(),p=vehiclePosition({...v,t:3});queue+=n;
+ if(S.meta.site==='luxury'&&v.type==='plane')for(let i=0;i<n;i++)specialQueue.push({type:'vip',remaining:0});
+ else arrivalSources.push({remaining:n,type:v.type,x:(p.x-g.x)/g.r,y:(p.y-g.y)/(g.r*.58)});
+ say(routeLabel(v.type)+'到站：'+fmt(n)+' 位访客下车');
+}
 function advanceVehicles(dt){
  for(let v of vehicles){
+  if(v.vipWaiting){
+   if(speed<=4.5){v.vipWaiting=false;unloadVehicle(v)}
+   else{v.vipWait+=dt;if(v.vipWait>=8){v.vipWaiting=false;v.unloaded=true;v.t=5}else continue}
+  }
   let before=v.t;
   if(S.meta.site==='luxury'){
    let occupied=vehicles.some(other=>other!==v&&!other.waiting&&other.t>=3&&other.t<5);
@@ -701,9 +745,8 @@ function advanceVehicles(dt){
   }
   v.t+=dt;
   if(!v.unloaded&&before<3&&v.t>=3){
-   v.unloaded=true;let n=Math.min(Math.floor(v.passengers),Math.max(0,Math.floor(1e10-queue)));
-   if(n>0){let g=geo(),p=vehiclePosition({...v,t:3});queue+=n;arrivalSources.push({remaining:n,type:v.type,x:(p.x-g.x)/g.r,y:(p.y-g.y)/(g.r*.58)});
-    say(routeLabel(v.type)+'到站：'+fmt(n)+' 位访客下车')}
+   if(S.meta.site==='luxury'&&v.type==='plane'&&speed>5){v.t=3;v.vipWaiting=true;v.vipWait=0;continue}
+   unloadVehicle(v);
   }
  }
  vehicles=vehicles.filter(v=>v.t<8);
@@ -754,7 +797,7 @@ function tick(now){
   let rotation=speed*dt+manualPending;manualPending=0;let previousAngle=angle;angle+=rotation;
   let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1)*(expansionTime>0?1.6:1));
   let busInterval=12*(1-.34*Math.min(1,perk('busRoutes')/3));transportClock+=dt;if(transportClock>=busInterval){transportClock-=busInterval;
-   let delay=0;for(let route of [{id:'bus',amount:25},{id:'subway',amount:75},{id:'train',amount:200},{id:'plane',amount:1500}])if(S[route.id]>0){let routeBonus=route.id==='bus'?1+.357*Math.min(perk('busRoutes'),3):1,n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45))*routeBonus;vehicles.push({type:route.id,t:-delay,passengers:n,unloaded:false});delay+=1.5}
+   let delay=0;for(let route of [{id:'bus',amount:25},{id:'train',amount:200},{id:'plane',amount:S.meta.site==='luxury'?3:1500}])if(S[route.id]>0){let n=routePassengerCount(route);vehicles.push({type:route.id,t:-delay,passengers:n,unloaded:false});delay+=1.5}
   }
   advanceVehicles(dt);
   manualCranking=manualFrame;

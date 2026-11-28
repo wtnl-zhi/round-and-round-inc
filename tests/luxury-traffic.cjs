@@ -22,5 +22,13 @@ const assert=require('node:assert/strict');
  });
  assert(contact.collisions>0,'luxury-store vehicles have a body that contacts pedestrians');assert(Math.hypot(contact.before.x-contact.after.x,contact.before.y-contact.after.y)>.01,'car pushes the pedestrian clear of its path');
  const otherSite=await page.evaluate(()=>{S.meta.site='seaside';vehicles=[{type:'bus',t:4,passengers:0,unloaded:true}];let g=geo(),v=vehiclePosition(vehicles[0]),normal=Math.hypot(1,.43),nx=-.43/normal,ny=1/normal;people=[{state:'approach',x:(v.x+nx*5-g.x)/g.r,y:(v.y+ny*5-g.y)/(g.r*.58),weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];advanceVehicles(.01);return people[0].collisions});
- assert.equal(otherSite,0,'traffic bodies are specific to the luxury branch');assert.deepEqual(errors,[]);await browser.close();console.log('PASS: single luxury kerb slot, vehicle queue and pedestrian body collisions');
+ assert.equal(otherSite,0,'traffic bodies are specific to the luxury branch');
+ const vip=await page.evaluate(()=>{
+  S.meta.site='luxury';S.meta.perks={};S.total=0;S.money=0;S.fee=0;S.rebirth=0;S.ended=false;queue=0;specialQueue=[];arrivalSources=[];people=[];speed=8;
+  vehicles=[{type:'plane',t:2.9,passengers:3,unloaded:false}];advanceVehicles(.2);let waiting={held:vehicles[0].vipWaiting,queue};advanceVehicles(2);let stillWaiting=vehicles[0].vipWaiting;
+  speed=0;advanceVehicles(.1);let unloaded={queue,marked:vehicles[0].unloaded,specials:specialQueue.length};spawnVisitor();let visitor={special:people[0]?.special,source:people[0]?.source};awardAdmission(1,people[0]);
+  queue=0;specialQueue=[];arrivalSources=[];speed=8;vehicles=[{type:'plane',t:2.9,passengers:3,unloaded:false}];advanceVehicles(.2);advanceVehicles(8);return {waiting,stillWaiting,unloaded,visitor,vipFare:S.money,left:vehicles.length,queue};
+ });
+ assert(vip.waiting.held&&vip.stillWaiting,'VIP motorcade waits while the door spins too fast');assert.equal(vip.waiting.queue,0);assert.deepEqual(vip.unloaded,{queue:3,marked:true,specials:3},'VIPs leave the car when the door slows');assert.deepEqual(vip.visitor,{special:'vip',source:'vip'});assert.equal(vip.vipFare,2.7,'VIP admission includes the store premium and an extra tip');assert.equal(vip.queue,0,'motorcade leaves without unloading if the door stays fast');
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: luxury kerb queue, vehicle collisions, VIP motorcade timing and tips');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -15,8 +15,9 @@ const assert=require('node:assert/strict');
  await page.evaluate(()=>{S.total=1000;save();renderUI()});await page.locator('[data-id=rebirth]').click();await page.locator('#reopen').click();assert.equal(await page.evaluate(()=>S.money),50);await page.locator('#closeWorkshop').click();await page.reload();assert.equal(await page.evaluate(()=>S.money),50);
  // Finishing a branch grants one point, records the run and offers a selectable contract and site.
  await page.evaluate(()=>{S.total=HUMANITY-1;S.runSeconds=121;S.upgradesBought=12;S.flungTotal=42;queue=10;admit(5)});
- assert.equal(await page.evaluate(()=>S.meta.points),1);assert.match(await page.locator('#endingRecord').innerText(),/2 分 1 秒/);
- await page.locator('#chooseBranch').click();await page.locator('#legacyContractsDetails summary').click();await page.locator('[data-contract=opening]').click();assert.equal(await page.evaluate(()=>S.meta.points),0);
+ assert.equal(await page.evaluate(()=>S.meta.points),3);assert.match(await page.locator('#endingRecord').innerText(),/2 分 1 秒/);assert.match(await page.locator('#endingRecord').innerText(),/获得 3 加盟点/);
+ assert.deepEqual(await page.evaluate(()=>[trustPoints(48*60),trustPoints(48*60+1),trustPoints(80*60),trustPoints(80*60+1)]),[3,2,2,1],'franchise trust points follow the 48- and 80-minute thresholds');
+ await page.locator('#chooseBranch').click();await page.locator('#legacyContractsDetails summary').click();await page.locator('[data-contract=opening]').click();assert.equal(await page.evaluate(()=>S.meta.points),2);
  await page.locator('[data-site=luxury]').click();await page.locator('#startBranch').click();
  assert.equal(await page.evaluate(()=>S.meta.site),'luxury');assert.equal(await page.evaluate(()=>S.meta.branch),2);assert.equal(await page.evaluate(()=>S.money),150);assert.equal(await page.evaluate(()=>S.total),0);
  await page.reload();assert.equal(await page.evaluate(()=>S.meta.site),'luxury');assert.equal(await page.evaluate(()=>S.meta.contracts.opening.enabled),true);

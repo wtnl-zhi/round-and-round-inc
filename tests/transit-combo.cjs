@@ -24,6 +24,6 @@ const assert=require('node:assert/strict');
  assert.equal(result.best,500);assert.equal(result.bonus,.5);assert.equal(result.income,1.5,'combo applies to admission income');assert.match(result.comboText,/\+50%/);
  assert.equal(result.expired,0);assert.equal(result.normal,1);assert.equal(result.airport,.75);assert.equal(result.improved,.7);
  const sites=await page.evaluate(()=>['main','seaside','airport'].map(site=>{S.meta.site=site;vehicles=[{type:'bus',t:4,passengers:25,unloaded:true}];draw();return {label:routeLabel('bus'),image:canvas.toDataURL()}}));
- assert.deepEqual(sites.map(x=>x.label),['公交车','水上出租','直升机']);assert.notEqual(sites[0].image,sites[1].image);assert.notEqual(sites[1].image,sites[2].image);
+ assert.deepEqual(sites.map(x=>x.label),['公交车','水上出租','战斗机']);assert.notEqual(sites[0].image,sites[1].image);assert.notEqual(sites[1].image,sites[2].image);
  assert.deepEqual(errors,[]);await browser.close();console.log('PASS: vehicle stop and one-time unloading, passenger origin, queue cap and combo rewards');
 })().catch(e=>{console.error(e);process.exit(1)});
