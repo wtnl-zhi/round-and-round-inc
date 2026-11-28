@@ -70,7 +70,7 @@ void main(){
 crowdRenderer=makeCrowdRenderer();
 crowdCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();crowdRenderer=null});
 
-const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,subway:0,train:0,plane:0,routeRevision:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,deliveryClock:0,deliveryFast:0,gearDiscount:0,research:0,ended:false};
+const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,subway:0,train:0,plane:0,routeRevision:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,prizePending:null,deliveryClock:0,deliveryFast:0,gearDiscount:0,research:0,ended:false};
 let S = {...defaults};
 try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(old.money)) S={...S,...old}; } catch (_) {}
 // Older saves used `rebirth` as an automatic income bonus. Retain that bonus and
@@ -86,6 +86,7 @@ S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||
 
 let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0;
+let prizeAnimation=S.prizePending&&typeof S.prizePending==='object'?{...S.prizePending,resultAngle:angle}:null;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
  {id:'promotion',key:'1',name:'宣传',icon:'◖',base:10,scale:1.55,desc:'增加来客'},
@@ -149,7 +150,7 @@ function renderUI(){
  let mechanics=$('#mechanics');mechanics.hidden=!(S.flywheel>0||perk('gulp')||perk('prizeDraw'));
  $('#flywheelRow').hidden=!S.flywheel;$('#flywheelFill').style.width=(flywheelCapacity()?Math.min(100,S.flywheelStored/flywheelCapacity()*100):0)+'%';
  $('#gulpRow').hidden=!perk('gulp');$('#gulpFill').style.width=Math.min(100,S.gulpProgress/8*100)+'%';$('#gulpText').textContent=S.gulpTime>0?'吸客中 '+Math.ceil(S.gulpTime)+'秒':Math.floor(S.gulpProgress*100/8)+'%';
- $('#prizeRow').hidden=!perk('prizeDraw');$('#prizeDraw').textContent='🎟 '+S.prizeTickets+'/3 · 抽奖';$('#prizeDraw').disabled=S.prizeTickets<=0;
+ $('#prizeRow').hidden=!perk('prizeDraw');$('#prizeDraw').textContent=prizeAnimation?'🎟 转盘中':`🎟 ${S.prizeTickets}/3 · 抽奖`;$('#prizeDraw').disabled=S.prizeTickets<=0||Boolean(prizeAnimation);
  $('#prizeDraw').onclick=drawPrize;
  if($('#researchRow'))$('#researchRow').hidden=!perk('flowLab');
  let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display=(S.total>0||active.length||flingTimer>0)?'none':'block';
@@ -304,7 +305,7 @@ function renderWorkshop(){
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
  S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;S.promotion=perk('regulars')?2:0;if(perk('regulars'))S.bus=S.train=S.plane=2;
- queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
+ queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.prizePending=null;prizeAnimation=null;$('#prizeOverlay')?.classList.remove('open','spinning','result');S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
@@ -894,9 +895,25 @@ function comboBonus(){
 function flywheelCapacity(){return Math.max(0,S.flywheel)*8}
 function manualSpeedCap(){return 10*(perk('speedingLicense')?1.3:1)}
 function drawPrize(){
- if(S.prizeTickets<=0)return;
- S.prizeTickets--;let jackpot=Math.random()<2/6,bonus=rate*(jackpot?25:1);
- S.money+=bonus;save();renderUI();say(jackpot?'抽中头奖！收入 +'+fmt(bonus):'抽奖收入 +'+fmt(bonus));
+ if(S.prizeTickets<=0||prizeAnimation)return;
+ S.prizeTickets--;let jackpot=Math.random()<2/6,bonus=rate*(jackpot?25:1),slots=jackpot?[2,5,8,11]:[0,1,3,4,6,7,9,10],slot=slots[Math.floor(Math.random()*slots.length)],turns=5+Math.floor(Math.random()*4),stop=turns*360+(360-slot*30);
+ prizeAnimation={state:'spinning',timer:3.2,jackpot,bonus,stop,resultAngle:angle};S.prizePending={...prizeAnimation};
+ save();renderUI();renderPrizeWheel();
+}
+function renderPrizeWheel(){
+ let overlay=$('#prizeOverlay');overlay.classList.toggle('open',Boolean(prizeAnimation));overlay.classList.toggle('spinning',prizeAnimation?.state==='spinning');overlay.classList.toggle('result',prizeAnimation?.state==='result');
+ if(!prizeAnimation)return;
+ $('#prizeWheel').style.setProperty('--prize-stop',prizeAnimation.stop+'deg');$('#prizeWheel').style.setProperty('--prize-duration',Math.max(.05,Math.min(3.2,prizeAnimation.timer||0))+'s');
+ $('#prizeLabels').innerHTML=Array.from({length:12},(_,i)=>{let a=i*Math.PI/6,left=50+35*Math.sin(a),top=50-35*Math.cos(a);return `<span class="${i%2?'on-light':'on-dark'}" style="left:${left}%;top:${top}%">${[2,5,8,11].includes(i)?'25×':'1×'}</span>`}).join('');
+ $('#prizeOutcome').textContent=prizeAnimation.state==='result'?(prizeAnimation.jackpot?'头奖！':'中奖！')+'　收入 +'+fmt(prizeAnimation.bonus):'抽奖转动中…';
+ $('#prizeHint').textContent=prizeAnimation.state==='result'?'转动旋转门，继续甩飞连击':'幸运轮盘正在减速';
+}
+function advancePrizeWheel(dt){
+ if(!prizeAnimation)return;
+ if(prizeAnimation.state==='spinning'){
+  prizeAnimation.timer-=dt;S.prizePending={...prizeAnimation};
+  if(prizeAnimation.timer<=0){prizeAnimation.state='result';prizeAnimation.resultAngle=angle;S.prizePending={...prizeAnimation};S.money+=prizeAnimation.bonus;save();renderUI();renderPrizeWheel()}
+ }else if(Math.abs(normalizeAngle(angle-prizeAnimation.resultAngle))>.025){prizeAnimation=null;S.prizePending=null;save();renderUI();renderPrizeWheel()}
 }
 function deliveryCompartmentOpen(){
  let count=doorBladeCount(),entryAngle=Math.atan2(ENTRY.y,ENTRY.x)-angle,closest=Math.PI;
@@ -992,11 +1009,12 @@ function tick(now){
   if(dt>0)advanceDeliveryLoads(dt);
   if(dt>0){for(let bag of flyingSuitcases){bag.x+=bag.vx*dt;bag.y+=bag.vy*dt;bag.vy+=.9*dt;bag.rot+=dt*7;bag.life-=dt}flyingSuitcases=flyingSuitcases.filter(bag=>bag.life>0)}
   if(dt>0)advancePermanentPerks(dt);
+  let comboHeldForPrize=Boolean(prizeAnimation);if(dt>0)advancePrizeWheel(dt);
   particles=particles.filter(p=>p.life>0);for(let p of particles){p.y-=dt*25;p.life-=dt}
-  if(flingTimer>0){flingTimer-=dt;if(flingTimer<=0)fling=0}
+  if(flingTimer>0&&!comboHeldForPrize){flingTimer-=dt;if(flingTimer<=0)fling=0}
   ui+=dt;if(ui>.3){rate=(S.total-lastTotal)/ui*60;lastTotal=S.total;ui=0;renderUI()}draw();
  }
  requestAnimationFrame(tick);
 }
 window.mainGameBridge={pause(){paused=true;clearManualInput()},resume(){paused=false;last=performance.now();renderUI();draw()},grantOrbitalGift(){S.meta.orbitalGift=true;save();draw()},hasOrbitalGift(){return Boolean(S.meta.orbitalGift)}};
-setInterval(save,5000);renderUI();applySettings();requestAnimationFrame(tick);
+setInterval(save,5000);renderUI();applySettings();if(prizeAnimation)renderPrizeWheel();requestAnimationFrame(tick);
