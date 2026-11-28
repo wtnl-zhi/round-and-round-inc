@@ -388,6 +388,7 @@ function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false,species=''){
 }
 function guestScale(p,r){return .42*settings.zoom*(p.special==='giant'?2.2:1)}
 function guestLift(p,r){return Math.max(0,p.jump||0)*r*.58}
+function guestWalkPhase(p){return p.state==='inside'&&!p.exitReady?0:time*7+p.phase}
 function wallSegment(x1,y1,x2,y2,height,detail=0){
  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x2,y2+height);ctx.lineTo(x1,y1+height);ctx.closePath();ctx.fillStyle='#e9e9e9';ctx.shadowColor='#0003';ctx.shadowBlur=8;ctx.shadowOffsetY=5;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.lineWidth=1.5;ctx.strokeStyle='#111';ctx.stroke();
  line(x1,y1-3,x2,y2-3,1.2);line(x1,y1+height,x2,y2+height,1,'#999');line(x1,y1-3,x1,y1,1);line(x2,y2-3,x2,y2,1);
@@ -660,7 +661,7 @@ function draw(){
  if(S.meta.site==='main'&&stage.level>=4){drawSubwayEntrance(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawSubwayEntrance(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  else if(S.meta.site==='airport'&&detail>=2){drawStation(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawStation(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  // Draw actual simulated visitors approaching the entrance.
- for(let p of people)if(p.state==='approach'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r),0,time*7+p.phase,p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
+ for(let p of people)if(p.state==='approach'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r),0,guestWalkPhase(p),p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  ellipse(x+5,y+13,r*1.02,r*.59,'#eee');ellipse(x,y,r,r*.58,'#fff');
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  // Door leaves rise above the ground plane and rotate with the axle.
@@ -673,7 +674,7 @@ function draw(){
   ctx.closePath();ctx.fillStyle='#333';ctx.shadowColor='#0004';ctx.shadowBlur=4;ctx.shadowOffsetY=3;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
   ctx.beginPath();projected.forEach((q,j)=>{if(j===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)});ctx.closePath();ctx.fillStyle='#111';ctx.strokeStyle='#080808';ctx.lineWidth=1.4;ctx.fill();ctx.stroke();ctx.restore();
  }
- for(let p of people)if(p.state==='inside'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r),0,time*7+p.phase,p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
+ for(let p of people)if(p.state==='inside'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r),0,guestWalkPhase(p),p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
  for(let load of deliveryLoads)drawDeliveryLoad(x+load.x*r,y+load.y*r*.58,Math.max(1,r/100),load.rot);
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
  drawHub(x,y,r,bladeCount);
@@ -709,7 +710,7 @@ function draw(){
    ellipse(-length/2+12,12,4,4,'#111');ellipse(length/2-12,12,4,4,'#111');
   }ctx.restore();
  }
- for(let p of people)if(p.state==='exit'||p.state==='flying'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.42),p.rot||0,time*7+p.phase,p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
+ for(let p of people)if(p.state==='exit'||p.state==='flying'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.42),p.rot||0,guestWalkPhase(p),p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
  for(let bag of flyingSuitcases)drawSuitcase(x+bag.x*r,y+bag.y*r*.58,Math.max(.7,r/220),bag.rot);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
  if(drag!==null||space||manualPending>0){
@@ -803,6 +804,21 @@ function startFlying(p,omega){
  if(p.species)unlockAchievement('complaintFiled',true);
  if(!S.meta.achievements.safetyViolation)unlockAchievement('safetyViolation',true);checkGameAchievements(true);
 }
+function blockApproachOnBlade(p,oldX,oldY,a0,a1,shape,count){
+ const bodyRadius=p.bodyRadius||PERSON_RADIUS;
+ for(let i=0;i<count;i++){
+  let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count,co=Math.cos(oldA),so=Math.sin(oldA),cn=Math.cos(newA),sn=Math.sin(newA);
+  let oldXLocal=co*oldX+so*oldY,oldYLocal=-so*oldX+co*oldY,localX=cn*p.x+sn*p.y,localY=-sn*p.x+cn*p.y;
+  for(let segment of shape){
+   let {ax,ay,ux,uy,len}=segment,collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS);
+   let oldSide=ux*(oldYLocal-ay)-uy*(oldXLocal-ax),newSide=ux*(localY-ay)-uy*(localX-ax),oldAlong=ux*(oldXLocal-ax)+uy*(oldYLocal-ay),along=ux*(localX-ax)+uy*(localY-ay);
+   if(Math.max(along,oldAlong)<=-collisionRadius||Math.min(along,oldAlong)>=len+collisionRadius||!(oldSide*newSide<0||Math.abs(newSide)<collisionRadius))continue;
+   let side=oldSide>=0?1:-1,correction=side*collisionRadius-newSide;localX+=-uy*correction;localY+=ux*correction;
+   p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;p.collisions=(p.collisions||0)+1;return true;
+  }
+ }
+ return false;
+}
 function simulateCrowd(dt,startAngle,omega){
  spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1));
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
@@ -817,7 +833,8 @@ function simulateCrowd(dt,startAngle,omega){
    if(p.special==='giant'&&(p.state==='approach'||p.state==='inside')){p.stepClock=(p.stepClock||0)+sub;if(p.stepClock>=.48){p.stepClock-=.48;p.jump=.04;groundShake=Math.max(groundShake,1.4);for(let q of people)if(q!==p&&(q.state==='inside'||q.state==='approach')&&Math.hypot(q.x-p.x,q.y-p.y)<.42)q.jump=Math.max(q.jump||0,.085)}}
    if(p.state==='approach'){
     let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : 1.5)*sub*(S.gulpTime>0?2:1);
-    if(d<=move){p.x=tx;p.y=ty;p.state='inside';p.turn=0}else{p.x+=dx/d*move;p.y+=dy/d*move}
+    let ox=p.x,oy=p.y,entering=d<=move;if(entering){p.x=tx;p.y=ty}else{p.x+=dx/d*move;p.y+=dy/d*move}
+    if(!blockApproachOnBlade(p,ox,oy,a0,a1,shape,count)&&entering){p.state='inside';p.turn=0}
    }else if(p.state==='inside'){
     const bodyRadius=p.bodyRadius||PERSON_RADIUS,attached=Number.isInteger(p.doorBlade)&&p.doorBlade<count;
     let carried=false;
