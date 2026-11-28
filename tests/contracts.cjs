@@ -1,0 +1,22 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const page=await browser.newPage({viewport:{width:1366,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
+ await page.evaluate(()=>{S.meta.points=3;openBranch()});
+ const desktop=await page.evaluate(()=>({columns:getComputedStyle(document.querySelector('#contracts')).gridTemplateColumns.split(' ').length,panel:document.querySelector('#branchModal .panel').getBoundingClientRect().toJSON(),cards:document.querySelectorAll('#contracts button').length}));assert.equal(desktop.columns,3);assert.equal(desktop.cards,3);assert(desktop.panel.height<900,'three featured contract cards and branch controls fit on desktop');
+ await page.setViewportSize({width:390,height:844});const mobile=await page.evaluate(()=>({columns:getComputedStyle(document.querySelector('#contracts')).gridTemplateColumns.split(' ').length,width:document.querySelector('#branchModal .panel').getBoundingClientRect().width}));assert.equal(mobile.columns,1);assert(mobile.width<=390);await page.setViewportSize({width:1366,height:900});
+ for(const id of ['expansionCelebration','gearGuild','busCompany'])await page.locator(`[data-contract=${id}]`).click();
+ assert.deepEqual(await page.evaluate(()=>['expansionCelebration','gearGuild','busCompany'].map(id=>contract(id))),[0,0,1],'only the most recently signed franchise contract is active');
+ const values=await page.evaluate(()=>{
+  $('#branchModal').classList.remove('open');paused=false;let meta=S.meta;meta.contracts.busCompany.enabled=false;meta.contracts.gearGuild.enabled=true;resetRun(meta);S.money=100000;let promotionBefore=price(upgrades.find(u=>u.id==='promotion'));buy('gear');let discount={saved:S.gearDiscount,price:price(upgrades.find(u=>u.id==='promotion')),before:promotionBefore};
+  meta.contracts.gearGuild.enabled=false;meta.contracts.expansionCelebration.enabled=true;resetRun(meta);S.money=100000;buy('door');let expansion=expansionTime;
+  meta.contracts.expansionCelebration.enabled=false;meta.contracts.busCompany.enabled=true;resetRun(meta);S.promotion=0;let routeLevel=routePromotionLevel();S.promotion=1;buy('promotion');let routeOpen=$('#routesModal').classList.contains('open');$('#routesModal').classList.remove('open');paused=false;
+  S.money=0;S.total=0;S.fee=0;S.rebirth=0;S.meta.perks={};manualCranking=false;festivalTime=0;flingTimer=0;awardAdmission(1,{source:'bus'});let busFare=S.money;
+  resetRun(meta);return {discount,expansion,routeLevel,routeOpen,busFare,discountReset:S.gearDiscount};
+ });
+ assert.equal(values.discount.saved,.1);assert(values.discount.price<values.discount.before);assert.equal(values.expansion,60);assert.equal(values.routeLevel,1);assert.equal(values.routeOpen,true);assert.equal(values.busFare,1.3);assert.equal(values.discountReset,0);
+ await page.evaluate(()=>save());await page.reload();assert.deepEqual(await page.evaluate(()=>['expansionCelebration','gearGuild','busCompany'].map(id=>contract(id))),[0,0,1]);assert.deepEqual(errors,[]);
+ await browser.close();console.log('PASS: expansion traffic, gear discounts, earlier bus access, bus fares and franchise-contract persistence');
+})().catch(e=>{console.error(e);process.exit(1)});

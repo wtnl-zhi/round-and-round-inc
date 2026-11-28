@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
  // Finishing a branch grants one point, records the run and offers a selectable contract and site.
  await page.evaluate(()=>{S.total=HUMANITY-1;S.runSeconds=121;S.upgradesBought=12;S.flungTotal=42;queue=10;admit(5)});
  assert.equal(await page.evaluate(()=>S.meta.points),1);assert.match(await page.locator('#endingRecord').innerText(),/2 分 1 秒/);
- await page.locator('#chooseBranch').click();await page.locator('[data-contract=opening]').click();assert.equal(await page.evaluate(()=>S.meta.points),0);
+ await page.locator('#chooseBranch').click();await page.locator('#legacyContractsDetails summary').click();await page.locator('[data-contract=opening]').click();assert.equal(await page.evaluate(()=>S.meta.points),0);
  await page.locator('[data-site=luxury]').click();await page.locator('#startBranch').click();
  assert.equal(await page.evaluate(()=>S.meta.site),'luxury');assert.equal(await page.evaluate(()=>S.meta.branch),2);assert.equal(await page.evaluate(()=>S.money),150);assert.equal(await page.evaluate(()=>S.total),0);
  await page.reload();assert.equal(await page.evaluate(()=>S.meta.site),'luxury');assert.equal(await page.evaluate(()=>S.meta.contracts.opening.enabled),true);
