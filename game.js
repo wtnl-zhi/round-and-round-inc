@@ -497,7 +497,11 @@ function draw(){
  for(let p of people)if(p.state==='exit'||p.state==='flying'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.42),p.rot||0,time*7+p.phase,p.special,p.suitcase);drawPassengerDeadline(px,py,p)}
  for(let bag of flyingSuitcases)drawSuitcase(x+bag.x*r,y+bag.y*r*.58,Math.max(.7,r/220),bag.rot);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
- if(drag!==null||space||manualPending>0){let px=pointerPos?.x??(x+Math.cos(angle)*r*.8),py=pointerPos?.y??(y+Math.sin(angle)*r*.46);ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x,y,r*1.16,r*.673,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ellipse(px,py,8,8,'#fff','#111',1.5);ctx.restore()}
+ if(drag!==null||space||manualPending>0){
+  let px=pointerPos?.x??(x+Math.cos(angle)*r*.8),py=pointerPos?.y??(y+Math.sin(angle)*r*.46),crankAngle=drag!==null?drag:angle;
+  ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x,y,r*1.16,r*.673,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+  ctx.save();ctx.translate(px,py);ctx.rotate(crankAngle);ctx.beginPath();ctx.ellipse(0,0,11,6,0,0,Math.PI*2);ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.stroke();line(-4,0,4,0,1.2,'#111');line(0,-3,0,3,1.2,'#111');ellipse(0,0,2.5,2.5,'#fff','#111',1.2);ctx.restore();ctx.restore();
+ }
  // Door level is anchored to the world instead of the viewport UI.
  let lx=x+r*.78,ly=y+r*.82;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-22,ly-13,50,22,4);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='12px system-ui';ctx.fillText('Lv.'+(S.door+1),lx-17,ly+3);
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(p.x-13,p.y-13,36,20,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='bold 11px system-ui';ctx.fillText(p.text,p.x-8,p.y+1)}ctx.globalAlpha=1;ctx.restore();

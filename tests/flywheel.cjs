@@ -25,6 +25,8 @@ const assert=require('node:assert/strict');
  await page.evaluate(()=>{S.flywheelStored=0;speed=0});g=await page.evaluate(()=>geo());let r=g.r*.55;
  await page.mouse.move(g.x+r,g.y);await page.mouse.down();await page.mouse.move(g.x+Math.cos(.5)*r,g.y+Math.sin(.5)*r*.58);await page.mouse.up();
  assert(await page.evaluate(()=>S.flywheelStored)>0,'drawn circles charge the flywheel');
+ const crankRings=await page.evaluate(()=>{paused=true;manualPending=0;drag=null;space=false;pointerPos=null;angle=.6;draw();let idle=canvas.toDataURL();space=true;draw();let held=canvas.toDataURL();space=false;drag=.4;pointerPos={x:170,y:200};draw();let pointer=canvas.toDataURL();drag=null;pointerPos=null;return {idle,held,pointer}});
+ assert.notEqual(crankRings.idle,crankRings.held,'space hold draws the rotating crank ring');assert.notEqual(crankRings.idle,crankRings.pointer,'mouse drag draws the pointer crank ring');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert(await page.locator('#mechanics').isVisible());assert.deepEqual(errors,[]);
  await browser.close();console.log('PASS: touch hold, flywheel storage/release, Gulp charge/intake and persistence');
 })().catch(e=>{console.error(e);process.exit(1)});
