@@ -677,6 +677,9 @@ function drawWaitingCrowd(x,y,r){
  crowdPointCount=0;
  let seaside=S.meta.site==='seaside',airport=S.meta.site==='airport',left=airport?queue*.25:seaside?queue*.5:queue,right=airport?queue*.25:seaside?queue*.5:0,helicopter=airport?queue*.5:0;
  let subway=arrivalSources.filter(source=>source.type==='subway'),subwayWaiting=subway.reduce((total,source)=>total+source.remaining,0);left=Math.max(0,left-subwayWaiting);
+ // The main shop sits beside a busy city. Its background pedestrians keep
+ // flowing after the live queue runs dry, as in the high-stage reference.
+ if(S.meta.site==='main')left=Math.max(left,Math.floor(S.total*.03));
  let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
  if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
  drawFlow(x,y,r,ENTRY,left,false);
