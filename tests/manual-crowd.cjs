@@ -8,7 +8,7 @@ const assert=require('node:assert/strict');
  await page.goto(process.env.GAME_URL||'http://localhost:8765');
  await page.evaluate(()=>{queue=0;S.blade=0;speed=0;angle=0;manualPending=0;Math.random=()=>1;people=[{state:'inside',x:.5,y:.15,weight:1,phase:0,turn:0,collisions:0}]});
  const g=await page.evaluate(()=>geo()),r=g.r*.65;
- await page.mouse.move(g.x+r,g.y);await page.mouse.down();await page.mouse.move(g.x+Math.cos(.6)*r,g.y+Math.sin(.6)*r*.58);await page.mouse.up();
+ await page.mouse.move(g.x+r,g.y);await page.mouse.down();await page.mouse.move(g.x+Math.cos(.6)*r,g.y+Math.sin(.6)*r);await page.mouse.up();
  assert(await page.evaluate(()=>manualPending)>0,'drag queues a physical door sweep');assert.equal(await page.evaluate(()=>angle),0,'drag does not skip collision simulation');
  await page.evaluate(()=>tick(last+16));const pushed=await page.evaluate(()=>people[0]);
  assert(pushed.collisions>0,'manual movement hits the visitor');assert(Number.isInteger(pushed.doorBlade),'manual movement leaves the visitor attached to the blade');assert(Math.hypot(pushed.x-.5,pushed.y-.15)>.02,'visitor is displaced by the dragged blade');

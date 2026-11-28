@@ -17,11 +17,11 @@ const assert=require('node:assert/strict');
  const contact=await page.evaluate(()=>{
   let g=geo(),normal=Math.hypot(1,.43),nx=-.43/normal,ny=1/normal;
   S.meta.site='luxury';vehicles=[{type:'bus',t:4,passengers:0,unloaded:true}];let v=vehiclePosition(vehicles[0]);
-  people=[{state:'approach',x:(v.x+nx*5-g.x)/g.r,y:(v.y+ny*5-g.y)/(g.r*.58),weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];
+  people=[{state:'approach',x:(v.x+nx*5-g.x)/g.r,y:(v.y+ny*5-g.y)/(g.r*GROUND_Y_SCALE),weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];
   let before={x:people[0].x,y:people[0].y};advanceVehicles(.01);return {before,after:{x:people[0].x,y:people[0].y},collisions:people[0].collisions};
  });
  assert(contact.collisions>0,'luxury-store vehicles have a body that contacts pedestrians');assert(Math.hypot(contact.before.x-contact.after.x,contact.before.y-contact.after.y)>.01,'car pushes the pedestrian clear of its path');
- const otherSite=await page.evaluate(()=>{S.meta.site='seaside';vehicles=[{type:'bus',t:4,passengers:0,unloaded:true}];let g=geo(),v=vehiclePosition(vehicles[0]),normal=Math.hypot(1,.43),nx=-.43/normal,ny=1/normal;people=[{state:'approach',x:(v.x+nx*5-g.x)/g.r,y:(v.y+ny*5-g.y)/(g.r*.58),weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];advanceVehicles(.01);return people[0].collisions});
+ const otherSite=await page.evaluate(()=>{S.meta.site='seaside';vehicles=[{type:'bus',t:4,passengers:0,unloaded:true}];let g=geo(),v=vehiclePosition(vehicles[0]),normal=Math.hypot(1,.43),nx=-.43/normal,ny=1/normal;people=[{state:'approach',x:(v.x+nx*5-g.x)/g.r,y:(v.y+ny*5-g.y)/(g.r*GROUND_Y_SCALE),weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];advanceVehicles(.01);return people[0].collisions});
  assert.equal(otherSite,0,'traffic bodies are specific to the luxury branch');
  const vip=await page.evaluate(()=>{
   S.meta.site='luxury';S.meta.perks={};S.total=0;S.money=0;S.fee=0;S.rebirth=0;S.ended=false;queue=0;specialQueue=[];arrivalSources=[];people=[];speed=8;
