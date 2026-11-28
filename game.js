@@ -907,6 +907,16 @@ function bladeHalfWidth(t){
  return .02+.043*Math.sin(Math.PI*.5*t);
 }
 function bladeSegments(shape){return shape.slice(0,-1).map((A,j)=>{let B=shape[j+1],vx=B.x-A.x,vy=B.y-A.y,len=Math.hypot(vx,vy);return {ax:A.x,ay:A.y,ux:vx/len,uy:vy/len,len,collisionRadius:PERSON_RADIUS+bladeHalfWidth((j+.5)/(shape.length-1))}})}
+function resolveBladeSegmentContact(x,y,oldX,oldY,segment,radius){
+ const {ax,ay,ux,uy,len}=segment,along=ux*(x-ax)+uy*(y-ay),oldAlong=ux*(oldX-ax)+uy*(oldY-ay),side=ux*(y-ay)-uy*(x-ax),oldSide=ux*(oldY-ay)-uy*(oldX-ax),crossed=oldSide*side<0&&Math.max(along,oldAlong)>-radius&&Math.min(along,oldAlong)<len+radius;
+ const nearest=Math.max(0,Math.min(len,along)),qx=ax+ux*nearest,qy=ay+uy*nearest,dx=x-qx,dy=y-qy,distance=Math.hypot(dx,dy);
+ if(!crossed&&distance>=radius)return null;
+ let nx,ny;
+ if(crossed&&Math.abs(side)>radius){let sign=oldSide>=0?1:-1;nx=-uy*sign;ny=ux*sign}
+ else if(distance>1e-9){nx=dx/distance;ny=dy/distance}
+ else{let sign=oldSide!==0?(oldSide>0?1:-1):1;nx=-uy*sign;ny=ux*sign}
+ return {x:qx+nx*radius,y:qy+ny*radius};
+}
 function bladeOutline(points){let left=[],right=[];for(let i=0;i<points.length;i++){let prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)],dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,w=bladeHalfWidth(i/(points.length-1)),p=points[i];left.push({x:p.x+nx*w,y:p.y+ny*w});right.push({x:p.x-nx*w,y:p.y-ny*w})}return left.concat(right.reverse())}
 const ENTRY={x:-.5,y:.8660254}, ENTRY_RIGHT={x:.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
 if(Array.isArray(S.deliveryLoads))deliveryLoads=S.deliveryLoads.filter(load=>load&&Number.isFinite(load.reward)&&!load.done).map(load=>({...load,state:'approach',x:ENTRY.x*2.2,y:ENTRY.y*2.2,rot:Math.atan2(ENTRY.y,ENTRY.x),done:false}));
@@ -953,11 +963,9 @@ function blockApproachOnBlade(p,oldX,oldY,a0,a1,shape,count){
   let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count,co=Math.cos(oldA),so=Math.sin(oldA),cn=Math.cos(newA),sn=Math.sin(newA);
   let oldXLocal=co*oldX+so*oldY,oldYLocal=-so*oldX+co*oldY,localX=cn*p.x+sn*p.y,localY=-sn*p.x+cn*p.y;
   for(let segment of shape){
-   let {ax,ay,ux,uy,len}=segment,collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS);
-   let oldSide=ux*(oldYLocal-ay)-uy*(oldXLocal-ax),newSide=ux*(localY-ay)-uy*(localX-ax),oldAlong=ux*(oldXLocal-ax)+uy*(oldYLocal-ay),along=ux*(localX-ax)+uy*(localY-ay);
-   if(Math.max(along,oldAlong)<=-collisionRadius||Math.min(along,oldAlong)>=len+collisionRadius||!(oldSide*newSide<0||Math.abs(newSide)<collisionRadius))continue;
-   let side=oldSide>=0?1:-1,correction=side*collisionRadius-newSide;localX+=-uy*correction;localY+=ux*correction;
-   p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;p.collisions=(p.collisions||0)+1;return {blade:i,localX,localY};
+   let collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS),contact=resolveBladeSegmentContact(localX,localY,oldXLocal,oldYLocal,segment,collisionRadius);
+   if(!contact)continue;
+   localX=contact.x;localY=contact.y;p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;p.collisions=(p.collisions||0)+1;return {blade:i,localX,localY};
   }
  }
  return null;
@@ -1010,13 +1018,8 @@ function simulateCrowd(dt,startAngle,omega){
      for(let i=0;i<blades.length;i++){
       let {co,so,cn,sn}=blades[i],oldX=co*ox+so*oy,oldY=-so*ox+co*oy,localX=cn*ox+sn*oy,localY=-sn*ox+cn*oy,bladeContact=false;
       for(let segment of shape){
-       let {ax,ay,ux,uy,len}=segment,collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS);
-       let oldSide=ux*(oldY-ay)-uy*(oldX-ax),newSide=ux*(localY-ay)-uy*(localX-ax);
-       let oldAlong=ux*(oldX-ax)+uy*(oldY-ay),along=ux*(localX-ax)+uy*(localY-ay);
-       if(Math.max(along,oldAlong)>-collisionRadius&&Math.min(along,oldAlong)<len+collisionRadius&&(oldSide*newSide<0||Math.abs(newSide)<collisionRadius)){
-        let side=oldSide>=0?1:-1,correction=side*collisionRadius-newSide;
-        localX+=-uy*correction;localY+=ux*correction;p.collisions++;bladeContact=true;
-       }
+       let collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS),contact=resolveBladeSegmentContact(localX,localY,oldX,oldY,segment,collisionRadius);
+       if(contact){localX=contact.x;localY=contact.y;p.collisions++;bladeContact=true}
       }
       if(bladeContact){
        p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;
@@ -1091,12 +1094,8 @@ function resolveVisitorContacts(finalAngle){
    let lx=c*p.x+s*p.y,ly=-s*p.x+c*p.y;
    let touched=false;
    for(let segment of shape){
-    let {ax,ay,ux,uy,len}=segment,collisionRadius=segment.collisionRadius+Math.max(0,(p.bodyRadius||PERSON_RADIUS)-PERSON_RADIUS);
-    let oldSide=ux*(oy-ay)-uy*(ox-ax),newSide=ux*(ly-ay)-uy*(lx-ax);
-    let along=ux*(lx-ax)+uy*(ly-ay),oldAlong=ux*(ox-ax)+uy*(oy-ay);
-    if(Math.max(along,oldAlong)>-collisionRadius&&Math.min(along,oldAlong)<len+collisionRadius&&(oldSide*newSide<0||Math.abs(newSide)<collisionRadius)){
-     let correction=(oldSide>=0?1:-1)*collisionRadius-newSide;lx-=uy*correction;ly+=ux*correction;touched=true;
-    }
+    let collisionRadius=segment.collisionRadius+Math.max(0,(p.bodyRadius||PERSON_RADIUS)-PERSON_RADIUS),contact=resolveBladeSegmentContact(lx,ly,ox,oy,segment,collisionRadius);
+    if(contact){lx=contact.x;ly=contact.y;touched=true}
    }
    if(touched){p.x=c*lx-s*ly;p.y=s*lx+c*ly}
   }

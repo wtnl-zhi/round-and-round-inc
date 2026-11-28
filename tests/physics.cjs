@@ -32,6 +32,8 @@ const assert=require('node:assert/strict');
  assert.equal(result.stopped.x,result.before.x,'stationary leaf does not pull visitors through');assert.equal(result.stopped.y,result.before.y);assert.equal(result.noPayment,0);
  assert(result.pushed.collisions>0,'rotating leaf collides with visitor');assert(result.pushed.doorBlade===0,'visitor remains attached to the leaf after contact');assert(result.pushed.y>result.carryBefore.y+.02,'sweeping leaf carries visitor along');
  assert(Math.atan2(result.pushed.y,result.pushed.x)-Math.atan2(result.carryBefore.y,result.carryBefore.x)>.15,'visitor is carried around the door with its rotation');
+ const phaseCatch=await page.evaluate(()=>{let samples=[];S.blade=0;for(let i=0;i<8;i++){let lane=i%2?-.14:.14,angle0=i*Math.PI/4;queue=0;people=[{state:'approach',x:ENTRY.x*1.55+ENTRY.y*lane,y:ENTRY.y*1.55-ENTRY.x*lane,weight:1,lane,entrySide:0,phase:0,turn:0,collisions:0,special:'',species:'',bodyRadius:PERSON_RADIUS}];let caught=false,first=null,carryDistance=0,carryFrames=0;for(let frame=0;frame<800;frame++){simulateCrowd(.016,angle0,.8);angle0+=.8*.016;let p=people[0];if(!p)break;if(Number.isInteger(p.doorBlade)){caught=true;if(!first)first={x:p.x,y:p.y};else carryDistance=Math.max(carryDistance,Math.hypot(p.x-first.x,p.y-first.y));if(++carryFrames>=12)break}}samples.push({caught,carryDistance})}return samples});
+ assert(phaseCatch.every(sample=>sample.caught&&sample.carryDistance>.05),'walking visitors collide and ride the door across eight rotor phases and both entry lanes');
  assert.equal(await page.evaluate(()=>doorBladeCount()),4,'the opening door has four straight physical leaves');
  const riderVisibility=await page.evaluate(()=>{
   paused=true;S.blade=0;angle=0;people=[];draw();
