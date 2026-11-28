@@ -868,10 +868,15 @@ function blockApproachOnBlade(p,oldX,oldY,a0,a1,shape,count){
    let oldSide=ux*(oldYLocal-ay)-uy*(oldXLocal-ax),newSide=ux*(localY-ay)-uy*(localX-ax),oldAlong=ux*(oldXLocal-ax)+uy*(oldYLocal-ay),along=ux*(localX-ax)+uy*(localY-ay);
    if(Math.max(along,oldAlong)<=-collisionRadius||Math.min(along,oldAlong)>=len+collisionRadius||!(oldSide*newSide<0||Math.abs(newSide)<collisionRadius))continue;
    let side=oldSide>=0?1:-1,correction=side*collisionRadius-newSide;localX+=-uy*correction;localY+=ux*correction;
-   p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;p.collisions=(p.collisions||0)+1;return true;
+   p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;p.collisions=(p.collisions||0)+1;return {blade:i,localX,localY};
   }
  }
- return false;
+ return null;
+}
+function attachVisitorToBlade(p,blade,localX,localY,angleDelta){
+ p.doorBlade=blade;p.doorLocalX=localX;p.doorLocalY=localY;
+ let carryPace=p.special==='giant'?(manualCranking ? .72 : .28):1;
+ p.turn=(p.turn||0)+Math.abs(angleDelta)*carryPace;
 }
 function simulateCrowd(dt,startAngle,omega){
  spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1));
@@ -888,7 +893,14 @@ function simulateCrowd(dt,startAngle,omega){
    if(p.state==='approach'){
     let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : 1.5)*sub*(S.gulpTime>0?2:1);
     let ox=p.x,oy=p.y,entering=d<=move;if(entering){p.x=tx;p.y=ty}else{p.x+=dx/d*move;p.y+=dy/d*move}
-    if(!blockApproachOnBlade(p,ox,oy,a0,a1,shape,count)&&entering){p.state='inside';p.turn=0}
+    let contact=blockApproachOnBlade(p,ox,oy,a0,a1,shape,count);
+    if(contact&&omega!==0){
+     // A moving leaf takes an approaching visitor with it on first contact.
+     // Keeping them in the approach state made them walk around the outside
+     // of the rotor while the door kept turning.
+     p.state='inside';attachVisitorToBlade(p,contact.blade,contact.localX,contact.localY,a1-a0);
+     if(Math.abs(omega)>9&&Math.random()<sub*(Math.abs(omega)-8)*.7*(p.special==='giant'?.35:1))startFlying(p,omega);
+    }else if(!contact&&entering){p.state='inside';p.turn=0}
    }else if(p.state==='inside'){
     const bodyRadius=p.bodyRadius||PERSON_RADIUS,attached=Number.isInteger(p.doorBlade)&&p.doorBlade<count;
     let carried=false;
@@ -918,7 +930,7 @@ function simulateCrowd(dt,startAngle,omega){
        p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;
        // A stationary leaf blocks an overlapping body, but only a moving leaf
        // can take ownership of it and carry it around the axle.
-       if(omega!==0){p.doorBlade=i;p.doorLocalX=localX;p.doorLocalY=localY;let carryPace=p.special==='giant'?(manualCranking ? .72 : .28):1;p.turn+=Math.abs(a1-a0)*carryPace;carried=true}
+       if(omega!==0){attachVisitorToBlade(p,i,localX,localY,a1-a0);carried=true}
        if(Math.abs(omega)>9&&Math.random()<sub*(Math.abs(omega)-8)*.7*(p.special==='giant'?.35:1))startFlying(p,omega);
        break;
       }
