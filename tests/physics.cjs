@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');
   people=[visitor(.5,.35)];let before={x:people[0].x,y:people[0].y};simulateCrowd(.5,0,0);
   let stopped={...people[0]},noPayment=S.total;
   people=[visitor(.5,.06)];let carryBefore={x:people[0].x,y:people[0].y};simulateCrowd(.016,0,2);let pushed={...people[0]};
-  let initialShape=bladePoints();S.blade=6;let curvedShape=bladePoints();
+  let levels=[0,1,3,6,9],profiles=levels.map(level=>bladePoints(level)),bladeNames=levels.map(level=>bladeShapeName(level));let initialShape=profiles[0];S.blade=6;let curvedShape=profiles[3];
   let bladeVolume=bladeHalfWidth(1);
   // Force a collision with the fast leaf and verify a flung person comes back,
   // without being counted as admitted.
@@ -19,15 +19,17 @@ const assert=require('node:assert/strict');
   for(let i=0;i<17;i++)simulateCrowd(.1,0,0);
   let returned=queue+people.filter(p=>p.state!=='flying').reduce((n,p)=>n+p.weight,0), flingTotal=S.total;
   people=[{state:'inside',x:.511,y:-.886,weight:2,phase:0,turn:2,collisions:0}];queue=0;S.money=0;fling=0;flingTimer=0;simulateCrowd(.02,0,2);
-  return {before,stopped,pushed,carryBefore,noPayment,initialShape,curvedShape,bladeVolume,flying,returned,flingTotal,exitState:people[0].state,total:S.total,money:S.money};
+  return {before,stopped,pushed,carryBefore,noPayment,profiles,bladeNames,initialShape,curvedShape,bladeVolume,flying,returned,flingTotal,exitState:people[0].state,total:S.total,money:S.money};
  });
  assert.equal(result.stopped.x,result.before.x,'stationary leaf does not pull visitors through');assert.equal(result.stopped.y,result.before.y);assert.equal(result.noPayment,0);
  assert(result.pushed.collisions>0,'rotating leaf collides with visitor');assert(result.pushed.y>result.carryBefore.y+.02,'sweeping leaf pushes visitor along');
  assert(Math.atan2(result.pushed.y,result.pushed.x)-Math.atan2(result.carryBefore.y,result.carryBefore.x)>.05,'visitor is carried around the door with its rotation');
  assert.equal(await page.evaluate(()=>doorBladeCount()),4,'the opening door has four straight physical leaves');
+ assert.deepEqual(result.bladeNames,['直叶','铲斗叶','叶轮叶','螺旋叶','涡轮叶']);
  assert(result.initialShape.every(p=>Math.abs(p.y)<1e-12),'the opening door starts with straight leaves');
+ for(let i=0;i<result.profiles.length-1;i++)assert.notDeepEqual(result.profiles[i],result.profiles[i+1],`blade profiles ${i} and ${i+1} have different physical geometry`);
  assert(result.curvedShape.some(p=>p.y>0),'upgraded blade has a curved collision shape');
  assert(result.bladeVolume>.11,'the rendered blade has a matching physical collision width');
  assert.equal(result.flying,'flying');assert.equal(result.returned,1,'flung visitor returns to queue');assert.equal(result.flingTotal,0,'flung visitor does not earn admission income');assert.equal(result.exitState,'exit');assert.equal(result.total,2,'income waits until visitor exits');assert.equal(result.money,2);
- assert.deepEqual(errors,[]);await browser.close();console.log('PASS: stationary door, swept leaf collision, physical displacement, curved shape and fling return');
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: stationary door, swept leaf collision, five blade profiles, physical displacement and fling return');
 })().catch(e=>{console.error(e);process.exit(1)});
