@@ -49,12 +49,12 @@ void main(){
 precision highp float;in float v_tone;out vec4 out_color;
 float lineDistance(vec2 p,vec2 a,vec2 b){vec2 v=b-a;float t=clamp(dot(p-a,v)/dot(v,v),0.0,1.0);return length(p-a-t*v);}
 void main(){
- vec2 p=gl_PointCoord;
+ vec2 p=vec2(gl_PointCoord.x,1.0-gl_PointCoord.y);
  bool head=dot((p-vec2(.5,.8))*vec2(1.0,1.25),(p-vec2(.5,.8))*vec2(1.0,1.25))<.0225;
- bool body=p.y>.32&&p.y<.69&&abs(p.x-.5)<.14;
- bool arms=lineDistance(p,vec2(.44,.59),vec2(.16,.4))<.045||lineDistance(p,vec2(.56,.59),vec2(.84,.4))<.045;
- bool legs=lineDistance(p,vec2(.44,.34),vec2(.29,.08))<.045||lineDistance(p,vec2(.56,.34),vec2(.71,.08))<.045;
- bool shadow=p.y<.12&&abs(p.x-.5)<.33;
+ bool body=p.y>.32&&p.y<.69&&abs(p.x-.5)<.1;
+ bool arms=lineDistance(p,vec2(.43,.59),vec2(.25,.4))<.045||lineDistance(p,vec2(.57,.59),vec2(.75,.4))<.045;
+ bool legs=lineDistance(p,vec2(.43,.34),vec2(.36,.08))<.045||lineDistance(p,vec2(.57,.34),vec2(.64,.08))<.045;
+ vec2 shadowPos=(p-vec2(.5,.075))/vec2(.33,.055);bool shadow=dot(shadowPos,shadowPos)<1.0;
  if(!(head||body||arms||legs||shadow))discard;
  float shade=shadow?.68:v_tone;out_color=vec4(vec3(shade),shadow?.68:.98);
 }`;
@@ -101,6 +101,18 @@ const upgrades=[
 ];
 const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?(n/1000).toFixed(1)+'K':Math.floor(n).toLocaleString('zh-CN');
 const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id])*(['promotion','bus','train','plane'].includes(u.id)?1-Math.min(.5,S.gearDiscount||0):1));
+const toolbarIcons={
+ promotion:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l9 5V5l-9 5H3zM7 14l2 6h3l-2-6M19 9c1.4 1 1.4 5 0 6"/></svg>',
+ gear:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 2.8h4.8l.6 2.1 1.5.7 1.9-1 3.1 3.1-1 1.9.7 1.5 2.1.6v4.8l-2.1.6-.7 1.5 1 1.9-3.1 3.1-1.9-1-1.5.7-.6 2.1H9.6L9 20.9l-1.5-.7-1.9 1-3.1-3.1 1-1.9-.7-1.5-2.1-.6v-4.8l2.1-.6.7-1.5-1-1.9 3.1-3.1 1.9 1 1.5-.7z" transform="translate(1 -1) scale(.92)"/><circle cx="12" cy="12" r="3"/></svg>',
+ flywheel:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 6V3m0 0h4M12 13l3-3M6 18l-2 2m14-2 2 2"/></svg>',
+ auto:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13h5l-1 9 10-13h-6z"/></svg>',
+ rebirth:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.7-4L3 10m0-6v6h6M4 13a8 8 0 0 0 14.7 4L21 14m0 6v-6h-6"/></svg><span class="rebirth-label">重开</span>',
+ door:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M3 3l6 6m7-6h5v5m0-5-6 6M8 21H3v-5m0 5 6-6m7 6h5v-5m0 5-6-6"/></svg>',
+ blade:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12C8 10 8 5 12 3c3 4 3 7 0 9Zm0 0c2-4 7-4 9 0-4 3-7 3-9 0Zm0 0c4 2 4 7 0 9-3-4-3-7 0-9Zm0 0c-2 4-7 4-9 0 4-3 7-3 9 0Z"/><circle cx="12" cy="12" r="1.5"/></svg>',
+ fee:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M6 9c1.7 0 2-1 2-1m8 8c1.7 0 2 1 2 1"/><circle cx="12" cy="12" r="2.5"/></svg>',
+ group:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9z"/></svg>',
+ research:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c2.8-8 5-8 8-2s5 6 8-4M4 19c3-2 5-2 8 0s5 2 8-1"/><circle cx="4" cy="15" r="1.3"/><circle cx="20" cy="9" r="1.3"/></svg>'
+};
 const buildingStages=[
  {level:0,name:'街角小店'}, {level:2,name:'百货商店'},
  {level:4,name:'地铁站'}, {level:6,name:'火车站'},
@@ -118,7 +130,7 @@ function renderUI(){
  $('#toolbar').innerHTML=upgrades.filter(u=>u.id!=='research'||perk('flowLab')).map((u,i)=>{
   let reb=u.id==='rebirth', routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(), c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u), can=reb?true:(routeMenu||S.money>=c);
   let skipped=perk('adminTeam')&&(S.meta.adminSkips||[]).includes(u.id),description=u.id==='blade'?'叶片：'+bladeShapeName():u.desc;
-  return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" class="${skipped?'admin-skipped':''}" title="${description} · 等级 ${S[u.id]}${skipped?' · 行政团队已跳过':''}" ${can?'':'disabled'} aria-label="${u.name}">${u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
+  return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" class="${skipped?'admin-skipped':''}" title="${description} · 等级 ${S[u.id]}${skipped?' · 行政团队已跳过':''}" ${can?'':'disabled'} aria-label="${u.name}">${toolbarIcons[u.id]||u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
  }).join('');
  document.querySelectorAll('[data-id]').forEach(b=>{
   const id=b.dataset.id;
@@ -419,6 +431,16 @@ function drawDeliveryLoad(x,y,scale=1,rotation=0){
 // colliding agents while waiting and admitted populations remain visible on both sides.
 function crowdNoise(n){n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);return ((n^(n>>>16))>>>0)/4294967296}
 const distantCrowd=Array.from({length:20000},(_,i)=>({u:crowdNoise(i*2+1),v:crowdNoise(i*2+2),phase:crowdNoise(i+17000)*6.28}));
+const crowdSprites=Array.from({length:4},(_,frame)=>{
+ let sprite=document.createElement('canvas');sprite.width=24;sprite.height=32;let c=sprite.getContext('2d'),step=[-2,-.7,.7,2][frame];
+ c.fillStyle='#d8d8d8';c.beginPath();c.ellipse(13,28,7.5,2,0,0,Math.PI*2);c.fill();c.lineCap='round';c.strokeStyle='#111';c.lineWidth=2.2;
+ for(let [x1,y1,x2,y2] of [[10,20,8-step,27],[14,20,16+step,27],[8,13,5+step*.35,19],[16,13,19-step*.35,19]]){c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()}
+ c.fillStyle='#111';c.beginPath();c.roundRect(8,10,8,11,3);c.fill();c.beginPath();c.arc(12,6.3,4,0,Math.PI*2);c.fill();c.fillStyle='#aaa';c.beginPath();c.arc(10.8,5.2,.8,0,Math.PI*2);c.fill();
+ return sprite;
+});
+function drawCrowdSprite(x,y,scale,phase){
+ let sprite=crowdSprites[Math.floor((time*7+phase)/(Math.PI/2))&3],w=12*scale,h=26*scale;ctx.drawImage(sprite,x-w/2,y-h+2*scale,w,h);
+}
 const crowdFieldProfiles=Array.from({length:3},(_,profile)=>Array.from({length:9},(_,i)=>crowdNoise(83000+profile*1009+i*2)));
 function crowdFieldWave(flow,profile){let p=Math.max(0,Math.min(1,flow))*8,i=Math.min(7,Math.floor(p)),t=p-i;t=t*t*(3-2*t);let v=crowdFieldProfiles[profile];return v[i]+(v[i+1]-v[i])*t}
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0){
@@ -440,7 +462,7 @@ function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
   let side=(p.v-.5)*2*spread+(bend-.5)*.88*flow+Math.sin(flow*8.4+p.phase)*.035;
   let px=x+r*(direction.x*along+direction.y*side)+Math.sin(time*1.5+p.phase)*.6;
   let py=y+r*.58*(direction.y*along-direction.x*side);
-  if(px>-3&&px<innerWidth+3&&py>-5&&py<innerHeight+3){let size=.82+p.phase/6.28*.28;ctx.fillRect(px,py,1.8+size*.36,3.3+size*.82)}
+  if(px>-30&&px<innerWidth+30&&py>-32&&py<innerHeight+30){let size=(.88+p.phase/6.28*.24)*(1-flow*.38);drawCrowdSprite(px,py,size,p.phase)}
  }
 }
 function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
@@ -449,7 +471,7 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
  if(count<=120){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed);return}
  let {gl,program,uniforms:u}=crowdRenderer;gl.useProgram(program);
  gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
- gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*3.8);gl.uniform1ui(u.u_seed,seed);
+ gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*19);gl.uniform1ui(u.u_seed,seed);
  gl.drawArraysInstanced(gl.POINTS,0,1,count);
 }
 function drawWaitingCrowd(x,y,r){
