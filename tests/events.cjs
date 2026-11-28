@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
  const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
  const page=await browser.newPage({viewport:{width:1200,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');
+ const toastLayout=await page.evaluate(()=>{say('画面提示');let result={notice:parseFloat(getComputedStyle($('#notice')).top),combo:parseFloat(getComputedStyle($('#combo')).top),tip:getComputedStyle($('#tip')).display};clearTimeout(say.timer);$('#notice').style.display='none';renderUI();return result});assert(toastLayout.notice<100,'event and achievement toasts stay above the revolving door');assert(toastLayout.combo>15,'fling combo remains below the notification line');assert.equal(toastLayout.tip,'none','initial instructions yield while a toast is visible');
  const negativeFrame=await page.evaluate(()=>{paused=false;rushTime=0;festivalTime=0;let oldLast=last;tick(last-10);return {rushTime,festivalTime,oldLast,last}});
  assert.equal(negativeFrame.rushTime,0);assert.equal(negativeFrame.festivalTime,0);assert.equal(negativeFrame.last,negativeFrame.oldLast,'out-of-order frame cannot rewind clock');
  const result=await page.evaluate(()=>{

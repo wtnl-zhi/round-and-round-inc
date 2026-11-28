@@ -133,7 +133,7 @@ function buildingStage(level=S.door){return buildingStages.reduce((last,stage)=>
 function save(){S.deliveryLoads=deliveryLoads.filter(load=>!load.done);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}}
 function earnMoney(amount){if(!(amount>0))return;S.money+=amount;S.meta.totalEarned=(S.meta.totalEarned||0)+amount;checkGameAchievements(true)}
 function countUpgrade(){S.meta.totalUpgrades=(S.meta.totalUpgrades||0)+1;checkGameAchievements(true)}
-function say(t){let n=$('#notice');n.textContent=t;n.style.display='block';clearTimeout(say.timer);say.timer=setTimeout(()=>n.style.display='none',1800)}
+function say(t){let n=$('#notice');n.textContent=t;n.style.display='block';$('#tip').style.display='none';clearTimeout(say.timer);say.timer=setTimeout(()=>{n.style.display='none';renderUI()},1800)}
 function renderUI(){
  checkGameAchievements();
  $('#branchLabel').textContent=(S.meta.branch===1?'总店':'第 '+S.meta.branch+' 家分店')+' · '+(S.meta.site==='main'?buildingStage().name:({seaside:'海滨',luxury:'精品店',airport:'机场'}[S.meta.site]||buildingStage().name));
@@ -164,7 +164,7 @@ function renderUI(){
  $('#prizeRow').hidden=!perk('prizeDraw');$('#prizeDraw').textContent=prizeAnimation?'🎟 转盘中':`🎟 ${S.prizeTickets}/3 · 抽奖`;$('#prizeDraw').disabled=S.prizeTickets<=0||Boolean(prizeAnimation);
  $('#prizeDraw').onclick=drawPrize;
  if($('#researchRow'))$('#researchRow').hidden=!perk('flowLab');
- let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display=(S.total>0||active.length||flingTimer>0)?'none':'block';
+ let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display=(S.total>0||active.length||flingTimer>0||$('#notice').style.display==='block')?'none':'block';
  $('#combo').style.display=flingTimer>0?'block':'none'; $('#combo').innerHTML='甩飞 × '+fmt(fling)+' <small>+'+Math.round(comboBonus()*100)+'%</small>';
 }
 function buy(id){
