@@ -6,7 +6,7 @@ const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const GROUND_Y_SCALE=1;
 const SETTINGS_KEY='rounddoor-settings-v1';
 const crowdLimits=[60,120,180,300,480,800,1200,1500,2000,5000,20000,100000,200000,500000,1000000];
-const PHYSICAL_CROWD_CAP=2000;
+const PHYSICAL_CROWD_CAP=5000;
 const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:200000,rotationAssist:true,followLastGuest:true};
 let settings={...settingDefaults};
 try{
