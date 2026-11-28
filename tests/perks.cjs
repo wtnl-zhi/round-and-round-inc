@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
  const page=await browser.newPage({viewport:{width:1366,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
  const workshop=await page.evaluate(()=>{S.meta.energy=1e9;openWorkshop();return [...document.querySelectorAll('.perk-category')].map(c=>({title:c.querySelector('h3').innerText,count:c.querySelectorAll('[data-perk]').length}))});
- assert.deepEqual(workshop.map(x=>x.title),['开业','曲柄','规模','总部']);assert.deepEqual(workshop.map(x=>x.count),[6,7,5,4]);
+ assert.deepEqual(workshop.map(x=>x.title),['开业','曲柄','规模','总部']);assert.deepEqual(workshop.map(x=>x.count),[6,7,6,4]);
  const desktopLayout=await page.locator('#perks').evaluate(e=>getComputedStyle(e).gridTemplateColumns);assert.equal(desktopLayout.split(' ').length,4);
  await page.setViewportSize({width:390,height:844});const mobileLayout=await page.evaluate(()=>({panel:document.querySelector('#workshopModal .panel').getBoundingClientRect().toJSON(),columns:getComputedStyle(document.querySelector('#perks')).gridTemplateColumns}));assert(mobileLayout.panel.width<=390&&mobileLayout.panel.height<=844);assert.equal(mobileLayout.columns.split(' ').length,1);
  await page.setViewportSize({width:1366,height:900});

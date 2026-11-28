@@ -25,3 +25,4 @@ jobs:
       - run: node tests/perks.cjs
       - run: node tests/contracts.cjs
       - run: node tests/orbital.cjs
+      - run: node tests/giants.cjs

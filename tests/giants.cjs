@@ -1,0 +1,27 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const page=await browser.newPage({viewport:{width:1200,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
+ const first=await page.evaluate(()=>{S.meta.branch=1;queue=0;specialQueue=[];startEvent('giant');return {queue,specials:specialQueue.length}});assert.deepEqual(first,{queue:0,specials:0},'giants start with the second branch');
+ const queued=await page.evaluate(()=>{S.meta.branch=2;startEvent('giant');let q=queue;spawnVisitor();return {q,special:specialQueue.length,visitor:people[0]}});
+ assert.equal(queued.q,1);assert.equal(queued.visitor.special,'giant');assert.equal(queued.visitor.bodyRadius,.15);assert.equal(queued.visitor.weight,1);
+ const probability=await page.evaluate(()=>{
+  const realRandom=Math.random;let out={};S.meta.branch=2;queue=10;specialQueue=[];people=[];S.meta.perks={};S.meta.contracts={};Math.random=()=>.01;spawnVisitor();out.base=people[0].special==='giant';
+  queue=10;people=[];S.meta.perks={giantInvitation:1};Math.random=()=>.01;spawnVisitor();out.invitation=people[0].special==='giant';
+  queue=10;people=[];S.meta.perks={};S.meta.contracts={giantRegulars:{enabled:true}};Math.random=()=>.01;spawnVisitor();out.contract=people[0].special==='giant';Math.random=realRandom;return out;
+ });assert.deepEqual(probability,{base:false,invitation:true,contract:true},'invitation perk and Giant Regulars contract raise visitor odds');
+ const physics=await page.evaluate(()=>{
+  paused=true;queue=0;specialQueue=[];S.blade=0;S.total=0;S.money=0;S.fee=0;S.rebirth=0;S.meta.perks={};S.meta.contracts={};S.meta.site='main';rate=0;manualCranking=false;flingTimer=0;groundShake=0;
+  let giant={state:'inside',x:-.2,y:.1,weight:1,phase:0,turn:0,collisions:0,special:'giant',bodyRadius:.15,stepClock:.47,jump:0};let neighbour={state:'inside',x:-.2,y:.4,weight:1,phase:0,turn:0,collisions:0,special:'',bodyRadius:PERSON_RADIUS};people=[giant,neighbour];simulateCrowd(.03,0,.5);let stomp={shake:groundShake,jump:people[1]?.jump||0,giantScale:guestScale(giant,80),personScale:guestScale(neighbour,80)};
+  people=[{...giant,x:.5,y:.06,stepClock:0,collisions:0,turn:0}];simulateCrowd(.016,0,2);let contact={collisions:people[0].collisions,x:people[0].x,y:people[0].y};
+  people=[{...giant,x:.35,y:.35,stepClock:0,turn:0}];manualCranking=false;simulateCrowd(.1,0,1);let automaticPace=people[0].turn;
+  people=[{...giant,x:.35,y:.35,stepClock:0,turn:0}];manualCranking=true;simulateCrowd(.1,0,1);let handPace=people[0].turn;manualCranking=false;
+  S.total=0;S.money=0;rate=120;people=[];festivalTime=0;flingTimer=0;awardAdmission(1,{special:'giant'});let bonus=S.money;
+  return {stomp,contact,automaticPace,handPace,bonus};
+ });
+ assert(physics.stomp.shake>0,'giant footsteps shake the scene');assert(physics.stomp.jump>.05,'nearby guests jump at each footstep');assert(physics.stomp.giantScale>physics.stomp.personScale,'giant keeps its full silhouette scale');
+ assert(physics.contact.collisions>0,'giant has a larger collision body against the door');assert(physics.automaticPace<.1,'a giant moves through the door at its slower pace');assert(physics.handPace>physics.automaticPace,'hand-turning pushes the giant through faster');assert.equal(physics.bonus,361,'a giant pays three minutes of the current admission income');
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: second-branch giants, stomp reaction, heavy collisions, hand-turn pace, invitations and multi-minute earnings');
+})().catch(e=>{console.error(e);process.exit(1)});
