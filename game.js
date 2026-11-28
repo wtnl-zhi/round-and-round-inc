@@ -98,8 +98,8 @@ let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[],
 let prizeAnimation=S.prizePending&&typeof S.prizePending==='object'?{...S.prizePending,resultAngle:angle}:null;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
- {id:'promotion',key:'1',name:'宣传',icon:'◖',base:10,scale:1.55,desc:'增加来客'},
- {id:'gear',key:'2',name:'齿轮',icon:'⚙',base:20,scale:1.65,desc:'提高转动力'},
+ {id:'promotion',key:'1',name:'宣传',icon:'◖',base:60,scale:1.55,desc:'增加来客'},
+ {id:'gear',key:'2',name:'齿轮',icon:'⚙',base:5,scale:1.65,desc:'提高转动力'},
  {id:'flywheel',key:'3',name:'飞轮',icon:'◉',base:50,scale:1.8,desc:'储存手动力并延长转动'},
  {id:'auto',key:'4',name:'自动驱动',icon:'◉',base:35,scale:1.7,desc:'自动转门'},
  {id:'rebirth',name:'重新开业',icon:'◉',desc:'获得旋转能量'},
@@ -118,6 +118,18 @@ function fmt(n){
  return value.toFixed(2).replace(/\.?0+$/,'')+unit;
 }
 const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id])*(['promotion','bus','train','plane'].includes(u.id)?1-Math.min(.5,S.gearDiscount||0):1));
+function upgradeUnlocked(id){
+ if(id==='promotion'||id==='gear')return true;
+ if(id==='flywheel')return S.gear>=1||S.flywheel>0;
+ if(id==='auto')return S.gear>=2||S.auto>0;
+ if(id==='door')return S.promotion>=2||S.door>0;
+ if(id==='blade')return S.door>=1||S.blade>0;
+ if(id==='fee')return S.door>=2||S.fee>0;
+ if(id==='group')return S.door>=4||S.group>0;
+ if(id==='rebirth')return S.ended||S.meta.reopens>0||S.rebirth>0;
+ if(id==='research')return perk('flowLab');
+ return false;
+}
 const toolbarIcons={
  promotion:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l9 5V5l-9 5H3zM7 14l2 6h3l-2-6M19 9c1.4 1 1.4 5 0 6"/></svg>',
  gear:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 2.8h4.8l.6 2.1 1.5.7 1.9-1 3.1 3.1-1 1.9.7 1.5 2.1.6v4.8l-2.1.6-.7 1.5 1 1.9-3.1 3.1-1.9-1-1.5.7-.6 2.1H9.6L9 20.9l-1.5-.7-1.9 1-3.1-3.1 1-1.9-.7-1.5-2.1-.6v-4.8l2.1-.6.7-1.5-1-1.9 3.1-3.1 1.9 1 1.5-.7z" transform="translate(1 -1) scale(.92)"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -162,12 +174,7 @@ function renderUI(){
  $('#branchLabel').textContent=(S.meta.branch===1?'总店':'第 '+S.meta.branch+' 家分店')+' · '+(S.meta.site==='main'?buildingStage().name:({seaside:'海滨',luxury:'精品店',airport:'机场'}[S.meta.site]||buildingStage().name));
  $('#money').textContent=fmt(S.money); $('#total').textContent=fmt(S.total); $('#rate').textContent=fmt(rate);
  $('#percent').textContent=(S.total/HUMANITY*100).toFixed(6);
- const visibleUpgrades=upgrades.filter(u=>
-  (u.id!=='research'||perk('flowLab'))&&
-  (u.id!=='fee'||S.door>=2||S.fee>0)&&
-  (u.id!=='group'||S.door>=4||S.group>0)&&
-  (u.id!=='rebirth'||S.ended||S.meta.reopens>0||S.rebirth>0)
- ),toolbar=$('#toolbar'),layoutKey=visibleUpgrades.map(u=>u.id).join('|');
+ const visibleUpgrades=upgrades.filter(u=>upgradeUnlocked(u.id)),toolbar=$('#toolbar'),layoutKey=visibleUpgrades.map(u=>u.id).join('|');
  if(layoutKey!==toolbarLayoutKey){
   toolbar.innerHTML=visibleUpgrades.map(u=>`<div class="item ${u.id==='rebirth'?'rebirth':''}"><button data-id="${u.id}" aria-label="${u.name}">${toolbarIcons[u.id]||u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="name">${u.name}</span><span class="cost"></span></div>`).join('');
   toolbarLayoutKey=layoutKey;
@@ -194,13 +201,13 @@ function renderUI(){
  $('#prizeRow').hidden=!prizeReady;$('#prizeDraw').textContent=prizeAnimation?'🎟 转盘中':`🎟 ${S.prizeTickets}/3 · 抽奖`;$('#prizeDraw').disabled=S.prizeTickets<=0||Boolean(prizeAnimation);
  $('#prizeDraw').onclick=drawPrize;
  if($('#researchRow'))$('#researchRow').hidden=!perk('flowLab');
- const incoming=queue>=1||arrivalSources.some(source=>source.remaining>0)||specialQueue.length>0||vehicles.some(vehicle=>(vehicle.passengers||0)>0&&!vehicle.unloaded)||people.some(person=>person.state==='approach');
- visitorStatus.hidden=incoming;
+ const incomingCount=Math.max(0,queue)+arrivalSources.reduce((sum,source)=>sum+Math.max(0,source.remaining||0),0)+specialQueue.length+vehicles.reduce((sum,vehicle)=>sum+(vehicle.unloaded?0:Math.max(0,vehicle.passengers||0)),0)+people.reduce((sum,person)=>sum+(person.state==='approach'?person.weight||1:0),0);
+ visitorStatus.textContent=incomingCount>0?'客流较少':'需要访客';visitorStatus.hidden=incomingCount>=20;
  let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display=(S.total>0||active.length||flingTimer>0||$('#notice').style.display==='block')?'none':'block';
  $('#combo').style.display=flingTimer>0?'block':'none'; $('#combo').innerHTML='甩飞 × '+fmt(fling)+' <small>+'+Math.round(comboBonus()*100)+'%</small>';
 }
 function buy(id){
- let u=upgrades.find(a=>a.id===id); if(!u)return;
+ let u=upgrades.find(a=>a.id===id); if(!u||!upgradeUnlocked(id))return;
  if(id==='group'&&S.group>=groupAdmissionCap())return;
  if(id==='promotion' && S.promotion>=routePromotionLevel()){openRoutes();return}
  if(id==='rebirth'){if(S.ended||S.meta.reopens>0||S.rebirth>0)openWorkshop();return}else{
@@ -215,7 +222,7 @@ function buy(id){
 function clearBulkBuy(){clearTimeout(bulkDelay);clearInterval(bulkInterval);bulkDelay=0;bulkInterval=0;if(bulkRepeat)setTimeout(()=>bulkRepeat=false,0)}
 addEventListener('pointerup',clearBulkBuy);addEventListener('pointercancel',clearBulkBuy);addEventListener('blur',clearBulkBuy);
 function buyCheapest(){
- let candidates=upgrades.filter(u=>u.id!=='rebirth'&&u.id!=='research'&&!(u.id==='promotion'&&S.promotion>=routePromotionLevel())&&!(S.meta.adminSkips||[]).includes(u.id)).map(u=>({u,c:price(u)})).filter(v=>S.money>=v.c).sort((a,b)=>a.c-b.c);
+ let candidates=upgrades.filter(u=>upgradeUnlocked(u.id)&&u.id!=='rebirth'&&u.id!=='research'&&!(u.id==='promotion'&&S.promotion>=routePromotionLevel())&&!(S.meta.adminSkips||[]).includes(u.id)).map(u=>({u,c:price(u)})).filter(v=>S.money>=v.c).sort((a,b)=>a.c-b.c);
  if(candidates.length){buy(candidates[0].u.id);say('行政团队：已购买 '+candidates[0].u.name)}else say('行政团队：目前没有可购买的升级');
 }
 function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;crowdCanvas.width=innerWidth*d;crowdCanvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);if(crowdRenderer){crowdRenderer.gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);crowdRenderer.gl.useProgram(crowdRenderer.program)}}
@@ -461,7 +468,7 @@ function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false,species=''){
  if(suitcase)drawSuitcase(8,-3,.7,Math.sin(walk)*.08);
  ctx.restore();
 }
-function guestScale(p,r){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?2.2:riding?1.3:1,depth=1+Math.max(-.12,Math.min(.12,(p.y||0)*.12));return 1.2*settings.zoom*size*depth}
+function guestScale(p,r){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?2.2:riding?1.3:1,depth=1+Math.max(-.12,Math.min(.12,(p.y||0)*.12));return 1.4*settings.zoom*size*depth}
 function guestLift(p,r){return Math.max(0,p.jump||0)*r*.58}
 function guestWalkPhase(p){return p.state==='inside'&&!p.exitReady?0:time*7+p.phase}
 function wallSegment(x1,y1,x2,y2,height,detail=0){
@@ -675,6 +682,7 @@ const crowdSprites=Array.from({length:4},(_,frame)=>{
 function drawCrowdSprite(x,y,scale,phase){
  let sprite=crowdSprites[Math.floor((time*7+phase)/(Math.PI/2))&3],w=5*scale,h=11*scale;ctx.drawImage(sprite,x-w/2,y-h+2*scale,w,h);
 }
+function crowdWalkerScale(flow,population){let density=Math.max(.38,1.3-Math.max(0,population-120)*.0076666667);return Math.max(.32,density*(1-Math.max(0,Math.min(1,flow))*.35))}
 const crowdFieldProfiles=Array.from({length:3},(_,profile)=>Array.from({length:9},(_,i)=>crowdNoise(83000+profile*1009+i*2)));
 function crowdFieldWave(flow,profile){let p=Math.max(0,Math.min(1,flow))*8,i=Math.min(7,Math.floor(p)),t=p-i;t=t*t*(3-2*t);let v=crowdFieldProfiles[profile];return v[i]+(v[i+1]-v[i])*t}
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0){
@@ -682,12 +690,12 @@ function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0){
   let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*2.8+(outward?1:-1)*time*.06+4800)%2.8)/2.8;
   let spread=.12+flow*.95,along=1.05+flow*2.3,side=(p.v-.5)*2*spread+Math.sin(flow*8.4+p.phase)*.025;
   let px=x+r*(direction.x*along+direction.y*side)+Math.sin(time*1.5+p.phase)*.6,py=y+r*.58*(direction.y*along-direction.x*side);
-  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,Math.max(.38,.42*(1-flow*.38)),0,time*7+p.phase);
+  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,crowdWalkerScale(flow,count),0,time*7+p.phase);
  }
 }
 function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
  let visiblePopulation=Math.min(population,settings.crowdLimit),count=Math.min(distantCrowd.length,Math.floor(Math.max(0,visiblePopulation)));if(!count)return;
- if(count<=120){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset);return}
+ if(count<=240){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset);return}
  crowdPointCount+=count;
  for(let i=0;i<count;i++){
   let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8;
@@ -702,7 +710,7 @@ function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
 function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
  let count=Math.min(settings.crowdLimit,Math.floor(Math.max(0,population)));if(!count)return;
  crowdPointCount+=count;
- if(count<=120){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed);return}
+ if(count<=240){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed);return}
  let {gl,program,uniforms:u}=crowdRenderer;gl.useProgram(program);
  gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
  gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*9.5);gl.uniform1ui(u.u_seed,seed);
