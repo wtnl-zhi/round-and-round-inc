@@ -95,6 +95,7 @@ S.meta.totalPlaySeconds=Number.isFinite(S.meta.totalPlaySeconds)?S.meta.totalPla
 S.meta.totalEarned=Number.isFinite(S.meta.totalEarned)?S.meta.totalEarned:0;
 
 let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, controllerHold=false,gamepadButtons=Object.create(null),gamepadRepeat=0,paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
+let crowdOverloadSeconds=0,crowdWarningCooldown=0;
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0,finaleCamera=null;
 let prizeAnimation=S.prizePending&&typeof S.prizePending==='object'?{...S.prizePending,resultAngle:angle}:null;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
@@ -1308,6 +1309,16 @@ function advanceSubway(dt){
  }
 }
 
+function recordCrowdPerformance(frameMs,dt){
+ if(!(dt>0)||!Number.isFinite(frameMs))return;
+ crowdWarningCooldown=Math.max(0,crowdWarningCooldown-dt);
+ const heavyCrowd=settings.crowdLimit>=5000&&crowdPointCount>=5000;
+ if(!heavyCrowd){crowdOverloadSeconds=0;return}
+ if(frameMs>12)crowdOverloadSeconds=Math.min(8,crowdOverloadSeconds+dt);
+ else crowdOverloadSeconds=Math.max(0,crowdOverloadSeconds-dt*1.5);
+ if(crowdOverloadSeconds>=2.5&&crowdWarningCooldown<=0){say('人群模拟开始落后。可在设置中降低可见人群规模。');crowdWarningCooldown=45;crowdOverloadSeconds=0}
+}
+
 function tick(now){
  let dt=Math.max(0,Math.min(.05,(now-last)/1000));last=Math.max(last,now);
  pollController(dt);
@@ -1317,6 +1328,7 @@ function tick(now){
   advanceFinaleCamera(dt);draw();requestAnimationFrame(tick);return;
  }
  if(!paused){
+  let frameWorkStart=performance.now();
   time+=dt;S.runSeconds+=dt;S.meta.totalPlaySeconds=(S.meta.totalPlaySeconds||0)+dt;groundShake=Math.max(0,groundShake-dt*7);updateEvents(dt);S.gulpTime=Math.max(0,S.gulpTime-dt);
   if(drag!==null)sinceDragMove+=dt;let assistedHold=settings.rotationAssist&&(space||controllerHold||(drag!==null&&sinceDragMove>.2));if(assistedHold)applyManualHold(dt);
   let manualFrame=assistedHold||manualPending>0;
@@ -1338,7 +1350,7 @@ function tick(now){
   let comboHeldForPrize=Boolean(prizeAnimation);if(dt>0)advancePrizeWheel(dt);
   particles=particles.filter(p=>p.life>0);for(let p of particles){p.y-=dt*25;p.life-=dt}
   if(flingTimer>0&&!comboHeldForPrize){flingTimer-=dt;if(flingTimer<=0)fling=0}
-  ui+=dt;if(ui>.3){rate=(S.total-lastTotal)/ui*60;lastTotal=S.total;ui=0;renderUI()}draw();
+  ui+=dt;if(ui>.3){rate=(S.total-lastTotal)/ui*60;lastTotal=S.total;ui=0;renderUI()}draw();recordCrowdPerformance(performance.now()-frameWorkStart,dt);
  }
  requestAnimationFrame(tick);
 }

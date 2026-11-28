@@ -28,6 +28,7 @@ jobs:
       - run: node tests/seaside-wave.cjs
       - run: node tests/settings.cjs
       - run: node tests/crowd-display.cjs
+      - run: node tests/performance-warning.cjs
       - run: node tests/perks.cjs
       - run: node tests/deliveries.cjs
       - run: node tests/contracts.cjs
