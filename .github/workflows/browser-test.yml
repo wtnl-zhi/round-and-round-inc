@@ -20,6 +20,7 @@ jobs:
       - run: node tests/stages.cjs
       - run: node tests/flywheel.cjs
       - run: node tests/transit-combo.cjs
+      - run: node tests/luxury-traffic.cjs
       - run: node tests/settings.cjs
       - run: node tests/crowd-display.cjs
       - run: node tests/perks.cjs

@@ -200,7 +200,7 @@ $('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if(crowdLimits.includ
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
 
 const perkCategories=[['opening','开业'],['crank','曲柄'],['scale','规模'],['office','总部']];
-const perkIcons={opening:'◉',regulars:'◖',gearbox:'⚙',spareMotor:'ϟ',flywheel:'◉',feeNegotiation:'▣',crank:'↻',comboBoost:'★',breathing:'Ⅱ',flywheelMastery:'◉',speedingLicense:'✣',prizeDraw:'◉',gulp:'♙',groupAdmission:'♟',busRoutes:'›',vipInvitations:'♛',giantInvitation:'♟',expansionPermit:'⛶',flowLab:'▽',bulkApproval:'‹',adminTeam:'✓',patentRoyalties:'◉',deliveryContract:'⚒'};
+const perkIcons={opening:'◉',regulars:'◖',gearbox:'⚙',spareMotor:'ϟ',flywheel:'◉',feeNegotiation:'▣',crank:'↻',comboBoost:'★',breathing:'Ⅱ',flywheelMastery:'◉',speedingLicense:'✣',prizeDraw:'◉',gulp:'♙',groupAdmission:'♟',busRoutes:'›',vipInvitations:'♛',giantInvitation:'♟',expansionPermit:'⛶',flowLab:'▽',bulkApproval:'‹',adminTeam:'✓',patentRoyalties:'◉',deliveryContract:'⚒',adDrone:'✣'};
 const perkDefs=[
  {id:'opening',category:'opening',name:'开张基金',desc:'重新开业时获得启动资金',base:2,max:5},
  {id:'regulars',category:'opening',name:'常客',desc:'开业时宣传升至 Lv.2',base:3,max:1},
@@ -224,7 +224,8 @@ const perkDefs=[
  {id:'bulkApproval',category:'office',name:'批量审批',desc:'按住升级按钮即可连续购买',base:100,max:1},
  {id:'adminTeam',category:'office',name:'行政团队',desc:'按 C 自动购买可买到的最低价升级',base:140,max:1},
  {id:'patentRoyalties',category:'office',name:'专利版税',desc:'重新开业获得的旋转能量增加 40%',base:270,max:5},
- {id:'deliveryContract',category:'office',name:'大型配送合同',desc:'每 5 分钟发放 5 分钟收入；快速转门可获最高 ×4 小费',base:300,max:1}
+ {id:'deliveryContract',category:'office',name:'大型配送合同',desc:'每 5 分钟发放 5 分钟收入；快速转门可获最高 ×4 小费',base:300,max:1},
+ {id:'adDrone',category:'office',name:'广告无人机',desc:'自动追踪并戳破街上的广告气球',base:180,max:1}
 ];
 const contractDefs=[
  {id:'expansionCelebration',name:'扩建庆典',desc:'每次扩建后 1 分钟内来客增加 60%',terms:'扩建 → 来客',icon:'⛶'},
@@ -437,7 +438,7 @@ function draw(){
   }ctx.restore();
  }
  for(let p of people)if(p.state==='exit'||p.state==='flying')person(x+p.x*r,y+p.y*r*.58-guestLift(p,r),guestScale(p,r,.42),p.rot||0,time*7+p.phase,p.special);
- for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}
+ for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
  if(drag!==null||space||manualPending>0){let px=pointerPos?.x??(x+Math.cos(angle)*r*.8),py=pointerPos?.y??(y+Math.sin(angle)*r*.46);ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x,y,r*1.16,r*.673,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ellipse(px,py,8,8,'#fff','#111',1.5);ctx.restore()}
  // Door level is anchored to the world instead of the viewport UI.
  let lx=x+r*.78,ly=y+r*.82;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-22,ly-13,50,22,4);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='12px system-ui';ctx.fillText('Lv.'+(S.door+1),lx-17,ly+3);
@@ -610,11 +611,28 @@ function popBalloon(index){
 function popBalloonAt(x,y){
  let g=geo(),i=balloons.findIndex(b=>Math.hypot(x-g.w*b.x,y-(g.h*b.y-b.t*12))<23);return popBalloon(i);
 }
+let dronePos={x:.14,y:.22};
+function advanceAdDrone(dt){
+ if(!perk('adDrone'))return;
+ if(!balloons.length){dronePos.x=.5+Math.sin(time*.18)*.34;dronePos.y=.18+Math.sin(time*.33)*.025;return}
+ let g=geo(),index=0,nearest=Infinity;
+ for(let i=0;i<balloons.length;i++){let b=balloons[i],d=Math.hypot(b.x-dronePos.x,b.y-b.t*12/g.h-dronePos.y);if(d<nearest){nearest=d;index=i}}
+ let target=balloons[index],tx=target.x,ty=target.y-target.t*12/g.h,dx=tx-dronePos.x,dy=ty-dronePos.y,d=Math.hypot(dx,dy),step=Math.max(0,dt)*.72;
+ if(d<=step+.014){dronePos={x:tx,y:ty};popBalloon(index)}else if(d>0){dronePos.x+=dx/d*step;dronePos.y+=dy/d*step}
+}
+function drawAdDrone(x,y){
+ ctx.save();ctx.translate(x,y+Math.sin(time*7)*2);ctx.rotate(Math.sin(time*3)*.08);
+ line(-14,-7,-7,-3,1.5);line(14,-7,7,-3,1.5);line(-13,-7,-16,-9,1);line(13,-7,16,-9,1);
+ for(let side of [-1,1]){ctx.beginPath();ctx.ellipse(side*16,-9,6,1.4,0,0,Math.PI*2);ctx.strokeStyle='#111';ctx.lineWidth=1.2;ctx.stroke()}
+ ctx.beginPath();ctx.roundRect(-8,-5,16,9,3);ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.fill();ctx.stroke();
+ ellipse(0,-.5,2,2,'#111');line(-4,4,-7,8,1);line(4,4,7,8,1);line(-7,8,7,8,1);
+ ctx.restore();
+}
 function updateEvents(dt){
  rushTime=Math.max(0,rushTime-dt);festivalTime=Math.max(0,festivalTime-dt);expansionTime=Math.max(0,expansionTime-dt);repairTime=Math.max(0,repairTime-dt);
  if(S.total>=20){eventClock+=dt;if(eventClock>=45){eventClock-=45;startEvent(eventNames[eventIndex%eventNames.length]);eventIndex++}}
  if(S.promotion>=3){balloonClock+=dt;if(balloonClock>=40){balloonClock-=40;if(balloons.length<2)balloons.push({x:.2+Math.random()*.6,y:.35+Math.random()*.18,t:0})}}
- for(let b of balloons)b.t+=dt;balloons=balloons.filter(b=>b.t<22);
+ for(let b of balloons)b.t+=dt;balloons=balloons.filter(b=>b.t<22);advanceAdDrone(dt);
  let g=geo();for(let p of people)if(p.state==='flying'){
   let px=g.x+p.x*g.r,py=g.y+p.y*g.r*.58;
   let i=balloons.findIndex(b=>Math.hypot(px-g.w*b.x,py-(g.h*b.y-b.t*12))<20);if(i>=0)popBalloon(i);
@@ -624,14 +642,38 @@ function updateEvents(dt){
 // same queue as walk-ins but spawn at the stop before walking to the door.
 function vehiclePosition(v){
  let g=geo(),stopX=g.x-g.r*1.6,stopY=g.y+g.r*1.05,x;
- if(v.t<3)x=-80+(stopX+80)*Math.max(0,v.t/3);
+ if(S.meta.site==='luxury'&&v.waiting){let slot=Math.max(1,vehicles.filter(q=>q.waiting).indexOf(v)+1);x=stopX-48*slot}
+ else if(v.t<3)x=-80+(stopX+80)*Math.max(0,v.t/3);
  else if(v.t<5)x=stopX;
  else x=stopX+(g.w+80-stopX)*Math.min(1,(v.t-5)/3);
  return {x,y:stopY+(x-stopX)*.43};
 }
+function resolveTrafficContacts(){
+ if(S.meta.site!=='luxury')return;
+ let g=geo(),norm=Math.hypot(1,.43),ax=1/norm,ay=.43/norm,nx=-.43/norm,ny=1/norm;
+ for(let v of vehicles){
+  if(v.t<0||v.t>=8)continue;
+  let center=vehiclePosition(v),halfLength=v.type==='train'||v.type==='subway'?52:v.type==='plane'?48:36,halfWidth=v.type==='train'?14:12;
+  for(let p of people){
+   if(p.state!=='approach'&&p.state!=='inside')continue;
+   let px=g.x+p.x*g.r,py=g.y+p.y*g.r*.58,dx=px-center.x,dy=py-center.y,along=dx*ax+dy*ay,side=dx*nx+dy*ny;
+   let nearest=Math.max(-halfLength,Math.min(halfLength,along)),end=along-nearest,dist=Math.hypot(end,side),body=Math.max(4,(p.bodyRadius||PERSON_RADIUS)*g.r*.55),penetration=body+halfWidth-dist;
+   if(penetration<=0)continue;
+   let pushX=ax*end+nx*side,pushY=ay*end+ny*side,pushLen=Math.hypot(pushX,pushY)||1,amount=Math.min(26,penetration+.2);
+   p.x+=pushX/pushLen*amount/g.r;p.y+=pushY/pushLen*amount/(g.r*.58);p.collisions=(p.collisions||0)+1;
+  }
+ }
+}
 function advanceVehicles(dt){
  for(let v of vehicles){
-  let before=v.t;v.t+=dt;
+  let before=v.t;
+  if(S.meta.site==='luxury'){
+   let occupied=vehicles.some(other=>other!==v&&!other.waiting&&other.t>=3&&other.t<5);
+   if(v.waiting){if(occupied)continue;v.waiting=false;v.t=2.999;before=v.t}
+   else if(occupied&&v.t<3&&v.t+dt>=3){v.t=3;v.waiting=true;continue}
+   else if(occupied&&v.t>=3&&v.t<5){v.waiting=true;continue}
+  }
+  v.t+=dt;
   if(!v.unloaded&&before<3&&v.t>=3){
    v.unloaded=true;let n=Math.min(Math.floor(v.passengers),Math.max(0,Math.floor(1e10-queue)));
    if(n>0){let g=geo(),p=vehiclePosition({...v,t:3});queue+=n;arrivalSources.push({remaining:n,type:v.type,x:(p.x-g.x)/g.r,y:(p.y-g.y)/(g.r*.58)});
@@ -639,6 +681,7 @@ function advanceVehicles(dt){
   }
  }
  vehicles=vehicles.filter(v=>v.t<8);
+ resolveTrafficContacts();
 }
 function comboBonus(){
  if(flingTimer<=0)return 0;
