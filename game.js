@@ -42,11 +42,21 @@ void main(){
  vec2 ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*.58);
  vec2 clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
- gl_Position=vec4(clip,0.0,1.0);gl_PointSize=u_size*(.82+random01(id*7u+3u)*.42);v_tone=.04+random01(id*13u+5u)*.13;
+ gl_Position=vec4(clip,0.0,1.0);gl_PointSize=u_size*(1.18-flow*.52)*(.9+random01(id*7u+3u)*.2);v_tone=.04+random01(id*13u+5u)*.13;
 }`;
  const fragment=`#version 300 es
 precision highp float;in float v_tone;out vec4 out_color;
-void main(){vec2 p=gl_PointCoord-vec2(.5);if(dot(p,p)>.25)discard;out_color=vec4(vec3(v_tone),.96);}`;
+float lineDistance(vec2 p,vec2 a,vec2 b){vec2 v=b-a;float t=clamp(dot(p-a,v)/dot(v,v),0.0,1.0);return length(p-a-t*v);}
+void main(){
+ vec2 p=gl_PointCoord;
+ bool head=dot((p-vec2(.5,.8))*vec2(1.0,1.25),(p-vec2(.5,.8))*vec2(1.0,1.25))<.0225;
+ bool body=p.y>.32&&p.y<.69&&abs(p.x-.5)<.14;
+ bool arms=lineDistance(p,vec2(.44,.59),vec2(.16,.4))<.045||lineDistance(p,vec2(.56,.59),vec2(.84,.4))<.045;
+ bool legs=lineDistance(p,vec2(.44,.34),vec2(.29,.08))<.045||lineDistance(p,vec2(.56,.34),vec2(.71,.08))<.045;
+ bool shadow=p.y<.12&&abs(p.x-.5)<.33;
+ if(!(head||body||arms||legs||shadow))discard;
+ float shade=shadow?.68:v_tone;out_color=vec4(vec3(shade),shadow?.68:.98);
+}`;
  function shader(type,source){let s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){gl.deleteShader(s);return null}return s}
  const vs=shader(gl.VERTEX_SHADER,vertex),fs=shader(gl.FRAGMENT_SHADER,fragment);if(!vs||!fs)return null;
  const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
@@ -266,9 +276,9 @@ function ellipse(x,y,rx,ry,fill,stroke,w=1){ctx.beginPath();ctx.ellipse(x,y,rx,r
 function line(x1,y1,x2,y2,width=1,color='#111'){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()}
 function person(x,y,z=1,tilt=0,walk=0,special=''){
  ctx.save();ctx.translate(x,y);ctx.scale(z,z);ellipse(3,4,5,2.5,'#ddd');ctx.rotate(tilt);
- ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.lineCap='round';
- let step=Math.sin(walk)*2;line(-1,-3,-3-step,2,2);line(1,-3,3+step,2,2);line(-4,-9,-5+step,-4,1.8);line(4,-9,5-step,-4,1.8);
- ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(-4,-12,8,10,3);ctx.fill();ellipse(0,-15,4,4,'#111');
+ let step=Math.sin(walk)*2,limbs=[[-1,-3,-3-step,2],[1,-3,3+step,2],[-4,-9,-5+step,-4],[4,-9,5-step,-4]];
+ for(let [x1,y1,x2,y2] of limbs){line(x1,y1,x2,y2,3.1,'#fff');line(x1,y1,x2,y2,1.45,'#111')}
+ ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(-4,-12,8,10,3);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=.7;ctx.stroke();ellipse(0,-15,4,4,'#111','#fff',.7);ellipse(-1.1,-16.3,1.05,1.1,'#555');
  if(special==='courier'){ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.fillRect(3,-10,6,6);ctx.strokeRect(3,-10,6,6)}
  if(special==='guide'){line(5,-18,5,-5,1.2);ctx.fillStyle='#111';ctx.fillRect(5,-18,6,4)}
  if(special==='idol'){ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.fillText('★',-5,-22)}
@@ -333,7 +343,7 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
  crowdPointCount+=count;
  let {gl,program,uniforms:u}=crowdRenderer;gl.useProgram(program);
  gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
- gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*1.25);gl.uniform1ui(u.u_seed,seed);
+ gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*3.1);gl.uniform1ui(u.u_seed,seed);
  gl.drawArraysInstanced(gl.POINTS,0,1,count);
 }
 function drawWaitingCrowd(x,y,r){
