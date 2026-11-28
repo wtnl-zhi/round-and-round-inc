@@ -24,3 +24,4 @@ jobs:
       - run: node tests/crowd-display.cjs
       - run: node tests/perks.cjs
       - run: node tests/contracts.cjs
+      - run: node tests/orbital.cjs

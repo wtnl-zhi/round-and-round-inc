@@ -409,6 +409,7 @@ function draw(){
  for(let p of people)if(p.state==='inside')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/120),0,time*7+p.phase,p.special)
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
  drawHub(x,y,r,bladeCount);
+ if(S.meta.orbitalGift){ctx.save();ctx.translate(x+r*.24,y-r*.16);ctx.rotate(-Math.PI/4);ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.beginPath();ctx.arc(0,0,r*.105,-.55,Math.PI+.55);ctx.stroke();ctx.beginPath();ctx.arc(0,0,r*.105,Math.PI-.55,Math.PI*2+.55);ctx.stroke();ctx.restore();ellipse(x+r*.24,y-r*.16,r*.025,r*.025,'#111')}
  for(let v of vehicles){
   if(v.t<0)continue;let position=vehiclePosition(v),vx=position.x,vy=position.y;
   ctx.save();ctx.translate(vx,vy);ctx.rotate(Math.atan(.43));ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=2;
@@ -681,4 +682,5 @@ function tick(now){
  }
  requestAnimationFrame(tick);
 }
+window.mainGameBridge={pause(){paused=true;clearManualInput()},resume(){paused=false;last=performance.now();renderUI();draw()},grantOrbitalGift(){S.meta.orbitalGift=true;save();draw()},hasOrbitalGift(){return Boolean(S.meta.orbitalGift)}};
 setInterval(save,5000);renderUI();applySettings();requestAnimationFrame(tick);
