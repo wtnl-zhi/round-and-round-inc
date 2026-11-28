@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
  // Drive a real pointer gesture while manually stepping the animation frame.
  await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});
  await page.goto(process.env.GAME_URL||'http://localhost:8765');
- await page.evaluate(()=>{queue=0;S.blade=0;speed=0;angle=0;manualPending=0;Math.random=()=>1;people=[{state:'inside',x:.5,y:.06,weight:1,phase:0,turn:0,collisions:0}]});
+ await page.evaluate(()=>{queue=0;S.blade=0;speed=0;angle=0;manualPending=0;Math.random=()=>1;people=[{state:'inside',x:.5,y:.15,weight:1,phase:0,turn:0,collisions:0}]});
  const g=await page.evaluate(()=>geo()),r=g.r*.65;
  await page.mouse.move(g.x+r,g.y);await page.mouse.down();await page.mouse.move(g.x+Math.cos(.6)*r,g.y+Math.sin(.6)*r*.58);await page.mouse.up();
  assert(await page.evaluate(()=>manualPending)>0,'drag queues a physical door sweep');assert.equal(await page.evaluate(()=>angle),0,'drag does not skip collision simulation');

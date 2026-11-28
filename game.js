@@ -79,7 +79,7 @@ function buy(id){
 function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',resize); resize();
 function geo(){
- let w=innerWidth,h=innerHeight, r=Math.min(w*.18,h*.22,180)*(1+Math.min(S.door,12)*.04);
+ let w=innerWidth,h=innerHeight, r=Math.min(w*.16,h*.29,310)*(1+Math.min(S.door,12)*.04);
  if(w<700)r=Math.min(w*.26,h*.17)*(1+Math.min(S.door,10)*.025);
  r*=settings.zoom;return {w,h,x:w*.5,y:h*.47,r};
 }
@@ -208,8 +208,19 @@ function wallSegment(x1,y1,x2,y2,height,detail=0){
 function arcWall(x,y,r,start,end,height){
  ctx.beginPath();for(let i=0;i<=30;i++){let a=start+(end-start)*i/30,px=x+Math.cos(a)*r,py=y+Math.sin(a)*r*.58;if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)}
  for(let i=30;i>=0;i--){let a=start+(end-start)*i/30;ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r*.58+height)}
- ctx.closePath();ctx.fillStyle='#e7e7e7';ctx.fill();ctx.strokeStyle='#222';ctx.lineWidth=1.3;ctx.stroke();
+ ctx.closePath();ctx.fillStyle='#e7e7e7';ctx.shadowColor='#0004';ctx.shadowBlur=8;ctx.shadowOffsetY=5;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.strokeStyle='#222';ctx.lineWidth=1.3;ctx.stroke();
  ctx.beginPath();ctx.ellipse(x,y,r,r*.58,0,start,end);ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.stroke();
+}
+function doorBladeCount(level=S.blade){return level<5?3:level<9?6:8}
+function drawHub(x,y,r,count){
+ ellipse(x,y,r*.3,r*.174,'#eee','#111',3);
+ ellipse(x,y,r*.205,r*.119,'#fff','#111',2);
+ for(let i=0;i<count;i++){
+  let a=angle+i*Math.PI*2/count;
+  line(x+Math.cos(a)*r*.075,y+Math.sin(a)*r*.0435,x+Math.cos(a)*r*.195,y+Math.sin(a)*r*.113,Math.max(2,r*.012),'#111');
+ }
+ ellipse(x,y,r*.083,r*.048,'#111','#111',1.5);
+ ellipse(x,y,r*.034,r*.02,'#fff','#111',1.4);
 }
 function drawStation(sx,sy,scale=1){
  ctx.save();ctx.translate(sx,sy);ctx.transform(1,.36,-.45,.5,0,0);ctx.scale(scale,scale);
@@ -244,8 +255,11 @@ function draw(){
  }
  // A single diagonal building wall meets the two sides of the door.
  let wallHeight=7+Math.min(detail,3)*5;
- wallSegment(0,y-x*slope,x-r*.71,y-r*.71*slope,wallHeight,detail);
- wallSegment(x+r*.71,y+r*.71*slope,w,y+(w-x)*slope,wallHeight,detail);
+ let laneEdge=r*.04;
+ wallSegment(0,y-x*slope-laneEdge,x-r*.71,y-r*.71*slope-laneEdge,wallHeight,detail);
+ wallSegment(0,y-x*slope+laneEdge,x-r*.71,y-r*.71*slope+laneEdge,wallHeight,detail);
+ wallSegment(x+r*.71,y+r*.71*slope-laneEdge,w,y+(w-x)*slope-laneEdge,wallHeight,detail);
+ wallSegment(x+r*.71,y+r*.71*slope+laneEdge,w,y+(w-x)*slope+laneEdge,wallHeight,detail);
  if(detail>=2){
   // A secondary rail line and two station entrances echo the expanding transit network.
   let offset=r*1.6;line(0,y-x*slope+offset,w,y+(w-x)*slope+offset,2,'#777');
@@ -255,20 +269,20 @@ function draw(){
  }
  drawWaitingCrowd(x,y,r);
  // Draw actual simulated visitors approaching the entrance.
- for(let p of people)if(p.state==='approach')person(x+p.x*r,y+p.y*r*.58,Math.max(.38,r/190),0,time*7+p.phase,p.special);
+ for(let p of people)if(p.state==='approach')person(x+p.x*r,y+p.y*r*.58,Math.max(.38,r/120),0,time*7+p.phase,p.special);
  ellipse(x+5,y+13,r*1.02,r*.59,'#eee');ellipse(x,y,r,r*.58,'#fff');
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  // Door leaves rise above the ground plane and rotate with the axle.
- let bladeCount=(S.blade<5?4:S.blade<9?6:8),height=Math.max(15,r*.19);
+ let bladeCount=doorBladeCount(),height=Math.max(15,r*.19);
  for(let i=0;i<bladeCount;i++){
   let a=angle+i*Math.PI*2/bladeCount,points=bladePoints();
   ctx.beginPath();points.forEach((q,j)=>{let px=x+(q.x*Math.cos(a)-q.y*Math.sin(a))*r,py=y+(q.x*Math.sin(a)+q.y*Math.cos(a))*r*.58;if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)});
   for(let j=points.length-1;j>=0;j--){let q=points[j];ctx.lineTo(x+(q.x*Math.cos(a)-q.y*Math.sin(a))*r,y+(q.x*Math.sin(a)+q.y*Math.cos(a))*r*.58-height)}
   ctx.closePath();ctx.fillStyle='#171717';ctx.fill();
  }
- for(let p of people)if(p.state==='inside')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/190),0,time*7+p.phase,p.special)
- ellipse(x,y-height*.25,7,4,'#fff','#111',1.5);ctx.fillStyle='#eee';ctx.fillRect(x-5,y-height*.75,10,height*.5);line(x-5,y-height*.75,x-5,y-height*.25,1);line(x+5,y-height*.75,x+5,y-height*.25,1);ellipse(x,y-height*.75,5,3,'#fff','#111',1.2);
+ for(let p of people)if(p.state==='inside')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/120),0,time*7+p.phase,p.special)
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
+ drawHub(x,y,r,bladeCount);
  for(let v of vehicles){
   if(v.t<0)continue;let position=vehiclePosition(v),vx=position.x,vy=position.y;
   ctx.save();ctx.translate(vx,vy);ctx.rotate(Math.atan(.43));ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=2;
@@ -288,7 +302,7 @@ function draw(){
    ellipse(-length/2+12,12,4,4,'#111');ellipse(length/2-12,12,4,4,'#111');
   }ctx.restore();
  }
- for(let p of people)if(p.state==='exit'||p.state==='flying')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/190),p.rot||0,time*7+p.phase,p.special);
+ for(let p of people)if(p.state==='exit'||p.state==='flying')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/120),p.rot||0,time*7+p.phase,p.special);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}
  if(drag!==null||space){let px=pointerPos?.x??(x+Math.cos(angle)*r*.75),py=pointerPos?.y??(y+Math.sin(angle)*r*.43);ctx.save();ctx.setLineDash([4,4]);ellipse(px,py,18,18,null,'#111',1.5);ctx.restore()}
  // Door level is anchored to the world instead of the viewport UI.
@@ -308,7 +322,7 @@ function awardAdmission(n,visitor=null){
 
 // Visitors are physical circles in the unprojected floor plane. Rendering merely
 // projects this same simulation onto the isometric scene.
-function bladePoints(){let curve=S.blade>=6?1.3:S.blade>=3?.75:S.blade>=1?.35:0,segments=curve?10:1;return Array.from({length:segments+1},(_,i)=>{let t=i/segments;return {x:.9*t,y:curve*t*(1-t)}})}
+function bladePoints(){let curve=S.blade>=6?1.3:S.blade>=3?.75:S.blade>=1?.5:.35,segments=10;return Array.from({length:segments+1},(_,i)=>{let t=i/segments;return {x:.9*t,y:curve*t*(1-t)}})}
 const ENTRY={x:-.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
 function normalizeAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function openingAngle(p,dir){return Math.abs(normalizeAngle(Math.atan2(p.y,p.x)-Math.atan2(dir.y,dir.x)))<.38}
@@ -333,7 +347,7 @@ function startFlying(p,omega){
 function simulateCrowd(dt,startAngle,omega){
  spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1));
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
- const shape=bladePoints(),count=(S.blade<5?4:S.blade<9?6:8);
+ const shape=bladePoints(),count=doorBladeCount();
  for(let p of people)if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;
  let steps=Math.max(1,Math.ceil(Math.abs(omega)*dt/.045)), sub=dt/steps;
  for(let step=0;step<steps;step++){
@@ -347,6 +361,7 @@ function simulateCrowd(dt,startAngle,omega){
     // Guests walk towards the exit only while the revolving door moves.
     let walk=Math.min(.45,omega*.22)*sub, radius0=Math.hypot(p.x,p.y)||1, outward=Math.min(.24,omega*.32)*sub;
     p.x+=dx/d*walk+p.x/radius0*outward;p.y+=dy/d*walk+p.y/radius0*outward;p.turn+=Math.abs(omega)*sub;
+    let carried=false;
     for(let i=0;i<count;i++){
      let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count;
      let co=Math.cos(oldA),so=Math.sin(oldA),cn=Math.cos(newA),sn=Math.sin(newA);
@@ -360,12 +375,14 @@ function simulateCrowd(dt,startAngle,omega){
        let side=oldSide>=0?1:-1,correction=side*PERSON_RADIUS-newSide;
        localX+=-uy*correction;localY+=ux*correction;
        p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;p.collisions++;
+       carried=true;
        if(omega>9&&Math.random()<sub*(omega-8)*.7){startFlying(p,omega);break}
       }
      }
      if(p.state!=='inside')break;
     }
     if(p.state!=='inside')continue;
+    if(carried&&omega!==0){let px=p.x,py=p.y,r0=Math.hypot(px,py)||1,travel=(a1-a0)*r0*.55;p.x=px-py/r0*travel;p.y=py+px/r0*travel}
     let radius=Math.hypot(p.x,p.y);
     let atExit=openingAngle(p,EXIT)&&p.turn>1.3;
     if(radius>1.02&&atExit){p.state='exit';awardAdmission(p.weight,p);if(S.ended&&paused)return}
@@ -402,7 +419,7 @@ function resolveVisitorContacts(finalAngle){
   }
   let key=gx+','+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(p);
  }
- const shape=bladePoints(),count=(S.blade<5?4:S.blade<9?6:8);
+ const shape=bladePoints(),count=doorBladeCount();
  for(let p of people){
   if(p.state!=='inside')continue;
   // A neighbour cannot push a person through a door panel during separation.
