@@ -77,6 +77,9 @@ try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(o
 // offer the same amount as spendable energy once, without migrating it again.
 if(!S.meta) S.meta={energy:S.rebirth||0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0};
 S.meta={energy:0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0,adminSkips:[],...S.meta};
+if(!S.meta.perks||typeof S.meta.perks!=='object')S.meta.perks={};
+if(!S.meta.contracts||typeof S.meta.contracts!=='object')S.meta.contracts={};
+if(!Array.isArray(S.meta.records))S.meta.records=[];
 S.meta.collections=S.meta.collections&&typeof S.meta.collections==='object'?S.meta.collections:{};
 for(let shelf of ['guests','buildings','blades'])if(!S.meta.collections[shelf]||typeof S.meta.collections[shelf]!=='object')S.meta.collections[shelf]={};
 if(!S.meta.achievements||typeof S.meta.achievements!=='object')S.meta.achievements={};
@@ -85,6 +88,9 @@ S.meta.totalAdmitted=Number.isFinite(S.meta.totalAdmitted)?S.meta.totalAdmitted:
 S.meta.totalFlung=Number.isFinite(S.meta.totalFlung)?S.meta.totalFlung:(Number(S.flungTotal)||0);
 S.meta.bestCombo=Number.isFinite(S.meta.bestCombo)?S.meta.bestCombo:(Number(S.bestCombo)||0);
 S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||0;S.flungTotal=Number(S.flungTotal)||0;S.bestCombo=Number(S.bestCombo)||0;
+S.meta.totalUpgrades=Number.isFinite(S.meta.totalUpgrades)?S.meta.totalUpgrades:S.upgradesBought;
+S.meta.totalPlaySeconds=Number.isFinite(S.meta.totalPlaySeconds)?S.meta.totalPlaySeconds:S.runSeconds;
+S.meta.totalEarned=Number.isFinite(S.meta.totalEarned)?S.meta.totalEarned:0;
 
 let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0;
@@ -125,8 +131,11 @@ const buildingStages=[
 function buildingStage(level=S.door){return buildingStages.reduce((last,stage)=>level>=stage.level?stage:last,buildingStages[0])}
 
 function save(){S.deliveryLoads=deliveryLoads.filter(load=>!load.done);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}}
+function earnMoney(amount){if(!(amount>0))return;S.money+=amount;S.meta.totalEarned=(S.meta.totalEarned||0)+amount;checkGameAchievements(true)}
+function countUpgrade(){S.meta.totalUpgrades=(S.meta.totalUpgrades||0)+1;checkGameAchievements(true)}
 function say(t){let n=$('#notice');n.textContent=t;n.style.display='block';clearTimeout(say.timer);say.timer=setTimeout(()=>n.style.display='none',1800)}
 function renderUI(){
+ checkGameAchievements();
  $('#branchLabel').textContent=(S.meta.branch===1?'总店':'第 '+S.meta.branch+' 家分店')+' · '+(S.meta.site==='main'?buildingStage().name:({seaside:'海滨',luxury:'精品店',airport:'机场'}[S.meta.site]||buildingStage().name));
  $('#money').textContent=fmt(S.money); $('#total').textContent=fmt(S.total); $('#rate').textContent=fmt(rate);
  $('#percent').textContent=(S.total/HUMANITY*100).toFixed(6);
@@ -162,8 +171,8 @@ function buy(id){
  let u=upgrades.find(a=>a.id===id); if(!u)return;
  if(id==='promotion' && S.promotion>=routePromotionLevel()){openRoutes();return}
  if(id==='rebirth'){openWorkshop();return}else{
-  let c=price(u); if(S.money<c)return;let previousStage=buildingStage();S.money-=c; S[id]++;S.upgradesBought++;
-  if(id==='door')recordBuildingCollection();if(id==='blade')recordBladeCollection();checkGameAchievements(true);
+  let c=price(u); if(S.money<c)return;let previousStage=buildingStage();S.money-=c; S[id]++;S.upgradesBought++;countUpgrade();
+  if(id==='door')recordBuildingCollection();if(id==='blade')recordBladeCollection();if(id==='research')unlockAchievement('generalSolution',true);checkGameAchievements(true);
   if(id==='gear'&&contract('gearGuild'))S.gearDiscount=Math.min(.5,(S.gearDiscount||0)+.1);
   if(id==='door'&&contract('expansionCelebration'))expansionTime=60;
   let nextStage=buildingStage();say(id==='door'&&nextStage!==previousStage?'门店扩建：'+nextStage.name:u.name+' 升至 '+S[id]+' 级');
@@ -190,10 +199,10 @@ canvas.onpointermove=e=>{
  pointerPos={x:e.clientX,y:e.clientY};let p=pos(e),d=p.a-drag;if(d>Math.PI)d-=Math.PI*2;if(d< -Math.PI)d+=Math.PI*2;
  // Forward strokes drive the flywheel, backward strokes brake it.
  if(d>0)speed=Math.min(manualSpeedCap(),speed+d*(1.8+S.gear*.2)*manualMultiplier()); else speed=Math.max(0,speed+d*(1.8+S.gear*.2));
- if(Math.abs(d)>.005)sinceDragMove=0;if(d>0){manualPending=Math.min(1.2,manualPending+d*.35);registerManualWork(d)}drag=p.a;
+ if(Math.abs(d)>.005)sinceDragMove=0;if(d>0){manualPending=Math.min(1.2,manualPending+d*.35);registerManualWork(d)}else if(d<-.005)unlockAchievement('wrongWay',true);drag=p.a;
 };
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;pointerPos=null;sinceDragMove=0};
-canvas.addEventListener('wheel',e=>{if(paused||drag!==null)return;e.preventDefault();settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+(e.deltaY<0?.05:-.05))*20)/20));saveSettings();draw()}, {passive:false});
+canvas.addEventListener('wheel',e=>{if(paused||drag!==null)return;e.preventDefault();settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+(e.deltaY<0?.05:-.05))*20)/20));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();draw()}, {passive:false});
 addEventListener('keydown',e=>{
  if($('#routesModal').classList.contains('open')){
   if(e.key==='Escape'||e.key==='1'){$('#closeRoutes').click();return}
@@ -221,7 +230,7 @@ function routePassengerCount(route){
 function openRoutes(){paused=true;clearManualInput();$('#routesModal').classList.add('open');renderRoutes()}
 function renderRoutes(){
  $('#routes').innerHTML=routes.map(r=>{let c=price(r),info=siteRouteInfo[S.meta.site]?.[r.id],label=routeLabel(r.id),description=info?.[1]||'增加这条路线带来的访客',icon=info?.[2]||'◖';return `<button data-route="${r.id}" ${S.money<c?'disabled':''}><b><span class="route-icon">${icon}</span>${label} · Lv.${S[r.id]}　◉ ${fmt(c)}</b><small>${description}</small></button>`}).join('');
- document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{let r=routes.find(v=>v.id===b.dataset.route),c=price(r);if(S.money>=c){S.money-=c;S[r.id]++;S.upgradesBought++;save();renderRoutes();renderUI();say(routeLabel(r.id)+' 升级成功')}});
+ document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{let r=routes.find(v=>v.id===b.dataset.route),c=price(r);if(S.money>=c){S.money-=c;S[r.id]++;S.upgradesBought++;countUpgrade();save();renderRoutes();renderUI();say(routeLabel(r.id)+' 升级成功')}});
 }
 $('#endless').onclick=()=>{paused=false;last=performance.now();$('#endingModal').classList.remove('open')};
 $('#closeRoutes').onclick=()=>{paused=false;last=performance.now();$('#routesModal').classList.remove('open')};
@@ -239,10 +248,10 @@ $('#settingsButton').onclick=()=>{$('#modal').classList.remove('open');$('#setti
 $('#collectionButton').onclick=()=>{$('#modal').classList.remove('open');$('#collectionModal').classList.add('open');renderCollection()};
 $('#closeCollection').onclick=()=>{$('#collectionModal').classList.remove('open');$('#modal').classList.add('open')};
 $('#closeSettings').onclick=()=>{$('#settingsModal').classList.remove('open');$('#modal').classList.add('open')};
-$('#themeSelect').onchange=e=>{settings.theme=e.target.value==='dark'?'dark':'light';saveSettings();applySettings()};
+$('#themeSelect').onchange=e=>{settings.theme=e.target.value==='dark'?'dark':'light';if(settings.theme==='dark')unlockAchievement('lightsOut',true);saveSettings();applySettings()};
 $('#brightness').oninput=e=>{settings.brightness=Math.max(60,Math.min(100,Number(e.target.value)));saveSettings();applySettings()};
 $('#rotationAssist').onchange=e=>{settings.rotationAssist=e.target.checked;saveSettings()};
-$('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.value)/100));saveSettings();applySettings()};
+$('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.value)/100));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();applySettings()};
 $('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if(crowdLimits.includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
 
@@ -307,9 +316,9 @@ function renderWorkshop(){
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
  S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;S.promotion=perk('regulars')?2:0;if(perk('regulars'))S.bus=S.train=S.plane=2;
- queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.prizePending=null;prizeAnimation=null;$('#prizeOverlay')?.classList.remove('open','spinning','result');S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
+ queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.prizePending=null;prizeAnimation=null;$('#prizeOverlay')?.classList.remove('open','spinning','result');S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;S.meta.autoOnlySeconds=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
 }
-$('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;unlockAchievement('reopen',true);resetRun(meta);save();renderUI();renderWorkshop()};
+$('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;unlockAchievement('reopen',true);if(meta.fastRunPending>=1)unlockAchievement('threeMinuteShop',true);if(meta.fastRunPending>=2)unlockAchievement('oneMinuteShop',true);meta.fastRunPending=0;checkGameAchievements(true);resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
 function trustPoints(seconds){return 1+(seconds<=80*60?1:0)+(seconds<=48*60?1:0)}
 function showRecord(){let record=S.meta.records.at(-1);$('#endingRecord').textContent=record?`分店 ${record.branch} · 营业 ${Math.floor(record.seconds/60)} 分 ${Math.floor(record.seconds%60)} 秒 · 升级 ${record.upgrades} 次 · 甩飞 ${fmt(record.flung)} 人 · 最高连击 ${fmt(record.combo||0)} · 获得 ${record.points||1} 加盟点`:'已经接待 82 亿人。';try{draw();$('#endingPhoto').src=$('#scene').toDataURL('image/png')}catch{$('#endingPhoto').removeAttribute('src')}}
@@ -318,13 +327,13 @@ function renderBranch(){
  $('#branchPoints').textContent=`可用加盟点：${S.meta.points} · 已完成分店：${S.meta.records.length}`;
  const contractButtons=list=>list.map(c=>{let owned=S.meta.contracts[c.id],label=owned?(owned.enabled?'已启用':'已签署'):'新合同 · 1 点';return `<button data-contract="${c.id}" data-icon="${c.icon||'◉'}" ${!owned&&S.meta.points<1?'disabled':''}><b>${c.name}</b><small>${c.desc}</small><span>${label} · ${c.terms||'永久协议'}</span></button>`}).join('');
  const primaryContracts=['expansionCelebration','gearGuild','busCompany'];$('#contracts').innerHTML=contractButtons(contractDefs.filter(c=>primaryContracts.includes(c.id)));$('#legacyContracts').innerHTML=contractButtons(contractDefs.filter(c=>!primaryContracts.includes(c.id)));
- document.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>{let id=b.dataset.contract,owned=S.meta.contracts[id],primary=['expansionCelebration','gearGuild','busCompany'].includes(id),signing=!owned&&S.meta.points>0;if(owned){owned.enabled=!owned.enabled;if(primary&&owned.enabled)for(let other of ['expansionCelebration','gearGuild','busCompany'])if(other!==id&&S.meta.contracts[other])S.meta.contracts[other].enabled=false}else if(signing){S.meta.points--;S.meta.contracts[id]={enabled:true};if(primary)for(let other of ['expansionCelebration','gearGuild','busCompany'])if(other!==id&&S.meta.contracts[other])S.meta.contracts[other].enabled=false}if(signing)unlockAchievement('franchiseContract',true);save();renderBranch()});
+ document.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>{let id=b.dataset.contract,owned=S.meta.contracts[id],primary=['expansionCelebration','gearGuild','busCompany'].includes(id),signing=!owned&&S.meta.points>0;if(owned){owned.enabled=!owned.enabled;if(primary&&owned.enabled)for(let other of ['expansionCelebration','gearGuild','busCompany'])if(other!==id&&S.meta.contracts[other])S.meta.contracts[other].enabled=false}else if(signing){S.meta.points--;S.meta.contracts[id]={enabled:true};if(primary)for(let other of ['expansionCelebration','gearGuild','busCompany'])if(other!==id&&S.meta.contracts[other])S.meta.contracts[other].enabled=false}if(signing)unlockAchievement('franchiseContract',true);checkGameAchievements(true);save();renderBranch()});
  $('#sites').innerHTML=siteDefs.map(v=>`<button data-site="${v.id}" class="${selectedSite===v.id?'selected':''}">${v.name}<small>${v.desc}</small></button>`).join('');
  document.querySelectorAll('[data-site]').forEach(b=>b.onclick=()=>{selectedSite=b.dataset.site;renderBranch()});
 }
 $('#chooseBranch').onclick=openBranch;$('#pauseBranch').onclick=openBranch;
 $('#closeBranch').onclick=()=>{$('#branchModal').classList.remove('open');$('#endingModal').classList.add('open');showRecord()};
-$('#startBranch').onclick=()=>{if(!confirm('开设分店将重置本轮升级和收入；永久强化、合同和记录会保留。继续吗？'))return;let meta=S.meta;meta.branch++;meta.site=selectedSite;resetRun(meta);recordBuildingCollection();save();renderUI();$('#branchModal').classList.remove('open');paused=false;last=performance.now();say('第 '+S.meta.branch+' 家分店开业')};
+$('#startBranch').onclick=()=>{if(!confirm('开设分店将重置本轮升级和收入；永久强化、合同和记录会保留。继续吗？'))return;let meta=S.meta;meta.branch++;meta.site=selectedSite;resetRun(meta);recordBuildingCollection();checkGameAchievements(true);save();renderUI();$('#branchModal').classList.remove('open');paused=false;last=performance.now();say('第 '+S.meta.branch+' 家分店开业')};
 
 function ellipse(x,y,rx,ry,fill,stroke,w=1){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke()}}
 function line(x1,y1,x2,y2,width=1,color='#111'){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()}
@@ -378,44 +387,95 @@ const collectionCatalog={
 };
 const gameAchievementCatalog=[
  ['openForBusiness','营业开始','Open for Business','让第一位访客通过旋转门'],
- ['safetyViolation','安全事故','Safety Violation','转得足够快，让访客飞出去'],
  ['localFavorite','街坊最爱','Local Favorite','累计接待 1,000 人'],
+ ['millionVisitors','百万访客','A Million Visitors','累计接待 1,000,000 人'],
+ ['billionVisitors','十亿访客','A Billion Visitors','累计接待 1,000,000,000 人'],
+ ['halfHumanity','半数人类','Half of Humanity','累计接待半数人类'],
+ ['closingTime','打烊时刻','Closing Time','让全人类通过旋转门'],
+ ['calluses','老茧','Calluses','手动转动曲柄 1,000 圈'],
+ ['safetyViolation','安全事故','Safety Violation','转得足够快，让访客飞出去'],
  ['fling10','甩飞 ×10','Fling ×10','甩飞连击达到 10'],
- ['busStop','公交到站','Bus Stop','首次有访客乘公交到站'],
- ['departmentStore','百货商店','Department Store','将旋转门扩建为百货商店'],
  ['fling100','甩飞 ×100','Fling ×100','甩飞连击达到 100'],
  ['rushHour','高峰时段','Rush Hour','迎来第一次客流高峰'],
+ ['busStop','公交到站','Bus Stop','首次有访客乘公交到站'],
+ ['trainStation','火车站','Train Station','首次有访客乘火车到站'],
+ ['airport','机场','Airport','首次有访客乘飞机到站'],
  ['fanClub','偶像粉丝团','Fan Club','偶像带着粉丝团到来'],
  ['kemonomimiFriends','兽耳朋友','Kemonomimi Friends','接待猫耳、狐狸和狼耳访客'],
+ ['landmark','城市地标','Landmark','将旋转门扩建为城市地标'],
+ ['reopen','重新开业','Reopen','关闭公司并重新开业'],
+ ['tenthOpening','第十次开业','Tenth Opening','重新开业 10 次'],
+ ['franchiseContract','加盟合同','Franchise Contract','签署第一份加盟合同'],
+ ['completeCollection','完整图鉴','Complete Collection','收集全部访客、门店和旋转叶片'],
  ['repairRobot','维修机器人','Repair Robot','维修机器人到店检修旋转门'],
+ ['tourGroup','旅行团','Tour Group','导游带领旅行团入场'],
+ ['festivalParade','节庆游行','Festival Parade','让节庆游行队伍通过旋转门'],
  ['expressDelivery','快递送达','Express Delivery','让快递员准时进门并获得小费'],
- ['airportTerminal','机场航站楼','Airport Terminal','将旋转门扩建为机场航站楼'],
+ ['friendsGathering','朋友聚会',"Friends' Gathering",'兽耳访客以团体入场并付费 10 次'],
+ ['busLine','公交专线','Bus Line','累计有 100 辆公交车带来访客'],
  ['fling500','甩飞 ×500','Fling ×500','甩飞连击达到 500'],
  ['fling1000','甩飞 ×1,000','Fling ×1,000','甩飞连击达到 1,000'],
- ['subwayStation','地铁站','Subway Station','迎接从地铁楼梯上来的访客'],
- ['trainStation','火车站','Train Station','首次有访客乘火车到站'],
- ['tourGroup','旅行团','Tour Group','导游带领旅行团入场'],
- ['headquartersTower','总部大楼','Headquarters Tower','将旋转门扩建为总部大楼'],
+ ['bonusHunter','连击猎手','Bonus Hunter','获得甩飞连击收入加成 100 次'],
+ ['capitalInvestment','资本投资','Capital Investment','累计购买 300 次升级'],
+ ['growingFranchise','连锁扩张','Growing Franchise','签署 5 份加盟合同'],
+ ['threeMinuteShop','三分钟公司','Three-Minute Shop','在 3 分钟内完成一轮并重新开业'],
+ ['tenBillionRings','百亿营业额','Ten Billion Rings','累计收入达到 10,000,000,000'],
  ['humanCannon','人类炮弹','Human Cannon','累计甩飞 100,000 位访客'],
+ ['headquartersTower','总部大楼','Headquarters Tower','将旋转门扩建为总部大楼'],
+ ['longService','长期服务','Long Service','累计营业 5 小时'],
+ ['bareHanded','徒手扩建','Bare-Handed','未启用自动驱动便扩建为百货商店'],
+ ['wrongWay','反转','Wrong Way','尝试向反方向转动旋转门',true],
+ ['complaintFiled','投诉','Complaint Filed','甩飞一位兽耳访客',true],
+ ['lightsOut','熄灯','Lights Out','切换到深色主题',true],
+ ['birdsEyeView','鸟瞰视角',"Bird's-Eye View",'将镜头缩放调到最远',true],
+ ['nightShift','夜班','Night Shift','凌晨 2 点至 5 点之间转动旋转门',true],
+ ['departmentStore','百货商店','Department Store','将旋转门扩建为百货商店'],
+ ['airportTerminal','机场航站楼','Airport Terminal','将旋转门扩建为机场航站楼'],
+ ['subwayStation','地铁站','Subway Station','迎接从地铁楼梯上来的访客'],
+ ['liveWorldwide','世界各地','Live Worldwide','在各地分店迎接访客'],
  ['turbine','涡轮机','Turbine','为旋转门装上涡轮叶片'],
- ['airport','机场','Airport','首次有访客乘飞机到站'],
- ['reopen','重新开业','Reopen','关闭公司并重新开业'],
- ['franchiseContract','加盟合同','Franchise Contract','签署第一份加盟合同'],
+ ['mastersHand','大师之手',"Master's Hand",'手动转动曲柄 10,000 圈'],
+ ['fullFranchise','完整加盟','Full Franchise','签署所有加盟合同'],
+ ['oneMinuteShop','一分钟公司','One-Minute Shop','在 1 分钟内完成一轮并重新开业'],
+ ['coffeeBreak','咖啡时间','Coffee Break','自动转门 10 分钟，期间不手动转动',true],
+ ['moreThanHumanity','超越人类','More Than Humanity','累计接待 10,000,000,000 人',true],
+ ['secondBranch','第二家分店','Second Branch','开设第二家分店',true],
+ ['tenthBranch','第十家分店','Tenth Branch','开设第十家分店',true],
+ ['knowHow','熟能生巧','Know-How','本轮比上一家分店更快接待全人类',true],
+ ['chainStore','第五家分店','Chain Store','开设第五家分店',true],
+ ['worldwideChain','第二十家分店','Worldwide Chain','开设第二十家分店',true],
+ ['trustedBranch','总部信赖','Trusted Branch','累计获得 10 点总部信赖',true],
+ ['prideOfOffice','总部骄傲','Pride of Head Office','累计获得 25 点总部信赖',true],
+ ['recordBreaker','纪录保持者','Record Breaker','有 3 家分店比总店更快接待全人类',true],
+ ['hundredBillionVisitors','千亿访客','A Hundred Billion Visitors','累计接待 100,000,000,000 人',true],
+ ['jackpot','大奖','Jackpot','在开业抽奖中抽中头奖'],
  ['bigDelivery','大型配送','Big Delivery','让大型货物通过旋转门'],
- ['festivalParade','节庆游行','Festival Parade','让节庆游行队伍通过旋转门'],
- ['completeCollection','完整图鉴','本地收藏','收集全部访客、门店和旋转叶片']
-].map(([id,title,original,description])=>({id,title,original,description}));
+ ['gulp','吸客装置','Gulp','通过手摇充满吸客装置'],
+ ['generalSolution','一般解','General Solution','解锁并购买流体研究']
+].map(([id,title,original,description,hidden=false])=>({id,title,original,description,hidden}));
 function unlockAchievement(id,announce=true){
  let achievement=gameAchievementCatalog.find(item=>item.id===id);if(!achievement||S.meta.achievements[id])return false;
  S.meta.achievements[id]=true;save();if(announce)say('成就解锁：'+achievement.title);return true;
 }
 function checkGameAchievements(announce=false){
- let a=S.meta.achievements,combo=S.meta.bestCombo||0,flung=S.meta.totalFlung||0,unlocked=[];
+ let a=S.meta.achievements,combo=S.meta.bestCombo||0,flung=S.meta.totalFlung||0,total=S.meta.totalAdmitted||0,contracts=Object.keys(S.meta.contracts||{}).length,unlocked=[];
  const conditions={
-  safetyViolation:flung>0,reopen:(S.meta.reopens||0)>0,franchiseContract:Object.keys(S.meta.contracts||{}).length>0,
-  localFavorite:(S.meta.totalAdmitted||0)>=1000,fling10:combo>=10,fling100:combo>=100,
-  fling500:combo>=500,fling1000:combo>=1000,humanCannon:flung>=100000,
-  departmentStore:S.door>=2,airportTerminal:S.door>=10,headquartersTower:S.door>=8,turbine:S.blade>=9
+  localFavorite:total>=1000,millionVisitors:total>=1e6,billionVisitors:total>=1e9,halfHumanity:S.total>=HUMANITY/2,
+  closingTime:Boolean(S.ended),tenBillionRings:(S.meta.totalEarned||0)>=1e10,moreThanHumanity:total>=1e10,hundredBillionVisitors:total>=1e11,
+  safetyViolation:flung>0,fling10:combo>=10,fling100:combo>=100,fling500:combo>=500,fling1000:combo>=1000,humanCannon:flung>=100000,
+  calluses:(S.meta.handTurns||0)>=1000,mastersHand:(S.meta.handTurns||0)>=10000,
+  coffeeBreak:(S.meta.autoOnlySeconds||0)>=600,
+  busLine:(S.meta.busArrivals||0)>=100,bonusHunter:(S.meta.comboBonusAwards||0)>=100,
+  friendsGathering:(S.meta.friendGroupPayments||0)>=10,capitalInvestment:(S.meta.totalUpgrades||0)>=300,
+  reopen:(S.meta.reopens||0)>0,tenthOpening:(S.meta.reopens||0)>=10,
+  franchiseContract:contracts>=1,growingFranchise:contracts>=5,fullFranchise:contracts>=contractDefs.length,
+  secondBranch:(S.meta.branch||1)>=2,chainStore:(S.meta.branch||1)>=5,tenthBranch:(S.meta.branch||1)>=10,worldwideChain:(S.meta.branch||1)>=20,
+  departmentStore:S.door>=2,airportTerminal:S.door>=10,headquartersTower:S.door>=8,landmark:S.door>=12,turbine:S.blade>=9,
+  bareHanded:S.door>=2&&S.auto===0,longService:(S.meta.totalPlaySeconds||0)>=18000,
+  liveWorldwide:['seaside','luxury','airport'].every(id=>S.meta.collections.buildings[id]),
+  trustedBranch:(S.meta.points||0)>=10,prideOfOffice:(S.meta.points||0)>=25,
+  recordBreaker:(()=>{let main=S.meta.records.find(r=>r.branch===1);return Boolean(main&&S.meta.records.filter(r=>r.branch!==1&&r.seconds<main.seconds).length>=3)})(),
+  jackpot:Boolean(S.meta.jackpot),generalSolution:(S.research||0)>0
  };
  for(let [id,met] of Object.entries(conditions))if(met&&!a[id]){a[id]=true;unlocked.push(gameAchievementCatalog.find(item=>item.id===id)?.title||id)}
  if(unlocked.length){save();if(announce)say('成就解锁：'+unlocked.join('、'))}
@@ -445,7 +505,7 @@ function renderCollection(){
  $('#collectionStats').innerHTML=Object.entries(collectionCatalog).map(([shelf,items])=>{let found=items.filter(([id])=>c[shelf][id]).length;return `<section class="collection-shelf"><h3>${({guests:'访客',buildings:'门店',blades:'旋转叶片'})[shelf]} <small>${found} / ${items.length}</small></h3><div>${items.map(([id,label])=>`<span class="collection-item ${c[shelf][id]?'found':''}"><b>${c[shelf][id]?'✓':'·'}</b>${label}</span>`).join('')}</div></section>`}).join('');
  let unlocked=gameAchievementCatalog.filter(item=>a[item.id]).length;
  $('#collectionAchievementCount').textContent=`${unlocked} / ${gameAchievementCatalog.length}`;
- $('#collectionAchievements').innerHTML=gameAchievementCatalog.map(item=>`<div class="collection-badge ${a[item.id]?'earned':''}" title="${item.original}"><b>${a[item.id]?'✓':'◇'} ${item.title}</b><small>${item.description}</small></div>`).join('');
+ $('#collectionAchievements').innerHTML=gameAchievementCatalog.map(item=>{let earned=Boolean(a[item.id]),hidden=item.hidden&&!earned;return `<div class="collection-badge ${earned?'earned':''}" title="${hidden?'隐藏成就':item.original}"><b>${earned?'✓':'◇'} ${hidden?'隐藏成就':item.title}</b><small>${hidden?'达成特殊条件后揭晓':item.description}</small></div>`}).join('');
 }
 recordBuildingCollection();recordBladeCollection();
 function drawHub(x,y,r,count){
@@ -640,19 +700,21 @@ function awardAdmission(n,visitor=null){
  if(!S.ended)n=Math.min(n,Math.max(0,HUMANITY-S.total));if(n<=0)return;S.total+=n;S.meta.totalAdmitted+=n;
  unlockAchievement('openForBusiness',true);checkGameAchievements(true);
  if(visitor)recordGuestCollection(visitor);
+ if(visitor?.species&&n>1){S.meta.friendGroupPayments=(S.meta.friendGroupPayments||0)+1;checkGameAchievements(true)}
  if(visitor?.special==='courier'&&visitor.remaining>0)unlockAchievement('expressDelivery',true);
  if(visitor?.special==='festival')unlockAchievement('festivalParade',true);
  let siteBonus=S.meta.site==='luxury'?1.8:S.meta.site==='airport'?(visitor?.deadline>0?1.5:1):1;
  let researchBonus=1+Math.min(2,S.research*.12),feeNegotiation=Math.pow(2.07,perk('feeNegotiation')/3),crankBonus=manualCranking?Math.pow(1.8,perk('crank')/3):1,vipBonus=visitor?.special==='idol'&&perk('vipInvitations')?3.38:1,busBonus=visitor?.source==='bus'&&contract('busCompany')?1.3:1;
- let perGuest=(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*feeNegotiation*researchBonus*siteBonus*(festivalTime>0?1.5:1)*(1+comboBonus());
+ let comboReward=comboBonus();if(comboReward>0){S.meta.comboBonusAwards=(S.meta.comboBonusAwards||0)+1;checkGameAchievements(true)}
+ let perGuest=(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*feeNegotiation*researchBonus*siteBonus*(festivalTime>0?1.5:1)*(1+comboReward);
  let giantBonus=visitor?.special==='giant'?Math.max(perGuest*12,rate*3*perGuest*crankBonus):0;
  let vipTip=visitor?.special==='vip'?n*perGuest*.5:0,income=n*perGuest*crankBonus*vipBonus*busBonus+giantBonus+vipTip;
  if(visitor?.special==='courier'&&visitor.remaining>0){let tip=Math.max(20,(1+S.fee)*10);income+=tip;say('快递准时送达！小费 +'+fmt(tip))}
- S.money+=income;
+ earnMoney(income);
  if(giantBonus)say('巨人入场：额外收入 +'+fmt(giantBonus));
  if(vipTip)say('贵宾入场：额外小费 +'+fmt(vipTip));
  let g=geo();if(Math.random()<.45)particles.push({x:g.x+(Math.random()-.5)*g.r,y:g.y-g.r*.45,text:'+'+fmt(income),life:1});
- if(S.total>=HUMANITY&&!S.ended){S.ended=true;paused=true;if(!S.meta.records.some(r=>r.branch===S.meta.branch)){let points=trustPoints(S.runSeconds);S.meta.points+=points;S.meta.records.push({branch:S.meta.branch,site:S.meta.site,seconds:S.runSeconds,upgrades:S.upgradesBought,flung:S.flungTotal,combo:S.bestCombo,points})}showRecord();save();$('#endingModal').classList.add('open')}
+ if(S.total>=HUMANITY&&!S.ended){S.ended=true;paused=true;unlockAchievement('closingTime',true);if(S.runSeconds<=180)S.meta.fastRunPending=1;if(S.runSeconds<=60)S.meta.fastRunPending=2;if(!S.meta.records.some(r=>r.branch===S.meta.branch)){let previous=S.meta.records.at(-1),points=trustPoints(S.runSeconds);S.meta.points+=points;S.meta.records.push({branch:S.meta.branch,site:S.meta.site,seconds:S.runSeconds,upgrades:S.upgradesBought,flung:S.flungTotal,combo:S.bestCombo,points});if(previous&&S.runSeconds<previous.seconds)unlockAchievement('knowHow',true);checkGameAchievements(true)}showRecord();save();$('#endingModal').classList.add('open')}
 }
 
 // Visitors are physical circles in the unprojected floor plane. Rendering merely
@@ -711,6 +773,7 @@ function startFlying(p,omega){
  let entry=guestEntry(p);p.vx=-p.y/rad*(1.1+omega*.12)+entry.x*.4;p.vy=p.x/rad*(1.1+omega*.12)+entry.y*.4;
  if(p.suitcase){flyingSuitcases.push({x:p.x,y:p.y,vx:-p.vy*.7,vy:p.vx*.7-.35,rot:0,life:1.4});p.suitcase=false}
  fling+=p.weight;S.flungTotal+=p.weight;S.bestCombo=Math.max(S.bestCombo,fling);S.meta.totalFlung=(S.meta.totalFlung||0)+p.weight;S.meta.bestCombo=Math.max(S.meta.bestCombo||0,fling);flingTimer=2+perk('breathing')*.3;
+ if(p.species)unlockAchievement('complaintFiled',true);
  if(!S.meta.achievements.safetyViolation)unlockAchievement('safetyViolation',true);checkGameAchievements(true);
 }
 function simulateCrowd(dt,startAngle,omega){
@@ -852,7 +915,7 @@ function startEvent(type){
 }
 function popBalloon(index){
  if(index<0||index>=balloons.length)return false;
- balloons.splice(index,1);let bonus=Math.max(5,(1+S.fee)*5);S.money+=bonus;queue+=Math.ceil(10*Math.pow(1.3,Math.min(S.promotion,15)));rushTime=Math.max(rushTime,10);say('广告气球！访客增加 · 收入 +'+fmt(bonus));return true;
+ balloons.splice(index,1);let bonus=Math.max(5,(1+S.fee)*5);earnMoney(bonus);queue+=Math.ceil(10*Math.pow(1.3,Math.min(S.promotion,15)));rushTime=Math.max(rushTime,10);say('广告气球！访客增加 · 收入 +'+fmt(bonus));return true;
 }
 function popBalloonAt(x,y){
  let g=geo(),i=balloons.findIndex(b=>Math.hypot(x-g.w*b.x,y-(g.h*b.y-b.t*12))<23);return popBalloon(i);
@@ -913,7 +976,7 @@ function resolveTrafficContacts(){
 function unloadVehicle(v){
  let n=Math.min(Math.floor(v.passengers),Math.max(0,Math.floor(1e10-queue)));v.unloaded=true;
  if(n<=0)return;
- if(v.type==='bus')unlockAchievement('busStop',true);if(v.type==='train')unlockAchievement('trainStation',true);if(v.type==='plane')unlockAchievement('airport',true);
+ if(v.type==='bus'){S.meta.busArrivals=(S.meta.busArrivals||0)+1;unlockAchievement('busStop',true);checkGameAchievements(true)}if(v.type==='train')unlockAchievement('trainStation',true);if(v.type==='plane')unlockAchievement('airport',true);
  let g=geo(),p=vehiclePosition({...v,t:3});queue+=n;
  if(S.meta.site==='luxury'&&v.type==='plane')for(let i=0;i<n;i++)specialQueue.push({type:'vip',remaining:0});
  else arrivalSources.push({remaining:n,type:v.type,x:(p.x-g.x)/g.r,y:(p.y-g.y)/(g.r*.58)});
@@ -968,7 +1031,7 @@ function advancePrizeWheel(dt){
  if(!prizeAnimation)return;
  if(prizeAnimation.state==='spinning'){
   prizeAnimation.timer-=dt;S.prizePending={...prizeAnimation};
-  if(prizeAnimation.timer<=0){prizeAnimation.state='result';prizeAnimation.resultAngle=angle;S.prizePending={...prizeAnimation};S.money+=prizeAnimation.bonus;save();renderUI();renderPrizeWheel()}
+  if(prizeAnimation.timer<=0){prizeAnimation.state='result';prizeAnimation.resultAngle=angle;S.prizePending={...prizeAnimation};earnMoney(prizeAnimation.bonus);if(prizeAnimation.jackpot){S.meta.jackpot=true;unlockAchievement('jackpot',true)}save();renderUI();renderPrizeWheel()}
  }else if(Math.abs(normalizeAngle(angle-prizeAnimation.resultAngle))>.025){prizeAnimation=null;S.prizePending=null;save();renderUI();renderPrizeWheel()}
 }
 function deliveryCompartmentOpen(){
@@ -991,7 +1054,7 @@ function resolveDeliveryContacts(){
  }
 }
 function completeDelivery(load){
- if(load.done)return;load.done=true;S.money+=load.reward;unlockAchievement('bigDelivery',true);let g=geo();particles.push({x:g.x+(Math.random()-.5)*g.r,y:g.y-g.r*.4,text:'+'+fmt(load.reward),life:1});say('大型配送完成：收入 +'+fmt(load.reward));
+ if(load.done)return;load.done=true;earnMoney(load.reward);unlockAchievement('bigDelivery',true);let g=geo();particles.push({x:g.x+(Math.random()-.5)*g.r,y:g.y-g.r*.4,text:'+'+fmt(load.reward),life:1});say('大型配送完成：收入 +'+fmt(load.reward));
 }
 function advanceDeliveryLoads(dt){
  let entryAngle=Math.atan2(ENTRY.y,ENTRY.x),exitX=EXIT.x*1.8,exitY=EXIT.y*1.8,completed=false;
@@ -1021,8 +1084,9 @@ function advancePermanentPerks(dt){
 }
 function registerManualWork(radians){
  if(radians<=0)return;
+ S.meta.handTurns=(S.meta.handTurns||0)+radians/(Math.PI*2);checkGameAchievements(true);
  if(S.flywheel>0)S.flywheelStored=Math.min(flywheelCapacity(),S.flywheelStored+radians*.75);
- if(perk('gulp')&&S.gulpTime<=0){S.gulpProgress+=radians/(Math.PI*2);if(S.gulpProgress>=8){S.gulpProgress=0;S.gulpTime=25;say('吸客装置启动！入口加速吸引访客')}}
+ if(perk('gulp')&&S.gulpTime<=0){S.gulpProgress+=radians/(Math.PI*2);if(S.gulpProgress>=8){S.gulpProgress=0;S.gulpTime=25;unlockAchievement('gulp',true);say('吸客装置启动！入口加速吸引访客')}}
 }
 function applyManualHold(dt){
  let holdTop=manualSpeedCap()*(.6+.4*Math.min(S.gear/10,1));
@@ -1049,7 +1113,7 @@ function advanceSubway(dt){
 function tick(now){
  let dt=Math.max(0,Math.min(.05,(now-last)/1000));last=Math.max(last,now);
  if(!paused){
-  time+=dt;S.runSeconds+=dt;groundShake=Math.max(0,groundShake-dt*7);updateEvents(dt);S.gulpTime=Math.max(0,S.gulpTime-dt);
+  time+=dt;S.runSeconds+=dt;S.meta.totalPlaySeconds=(S.meta.totalPlaySeconds||0)+dt;groundShake=Math.max(0,groundShake-dt*7);updateEvents(dt);S.gulpTime=Math.max(0,S.gulpTime-dt);
   if(drag!==null)sinceDragMove+=dt;let assistedHold=settings.rotationAssist&&(space||(drag!==null&&sinceDragMove>.2));if(assistedHold)applyManualHold(dt);
   let manualFrame=assistedHold||manualPending>0;
   let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)*(repairTime>0?1.5:1)));let coast=Math.pow(2.44,perk('flywheelMastery')/3);speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15)/coast);releaseFlywheel(dt,target,space||drag!==null);
@@ -1061,6 +1125,8 @@ function tick(now){
   }
   advanceVehicles(dt);
   manualCranking=manualFrame;
+  if(speed>0){let hour=new Date().getHours();if(hour>=2&&hour<5)unlockAchievement('nightShift',true)}
+  if(!manualFrame&&speed>0&&S.auto>0){S.meta.autoOnlySeconds=(S.meta.autoOnlySeconds||0)+dt;if(S.meta.autoOnlySeconds>=600)unlockAchievement('coffeeBreak',true)}else S.meta.autoOnlySeconds=0;
   if(dt>0)simulateCrowd(dt,previousAngle,rotation/dt);
   if(dt>0)advanceDeliveryLoads(dt);
   if(dt>0){for(let bag of flyingSuitcases){bag.x+=bag.vx*dt;bag.y+=bag.vy*dt;bag.vy+=.9*dt;bag.rot+=dt*7;bag.life-=dt}flyingSuitcases=flyingSuitcases.filter(bag=>bag.life>0)}
