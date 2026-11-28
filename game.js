@@ -446,10 +446,9 @@ function routePromotionLevel(){return contract('busCompany')?1:3}
 function groupAdmissionCap(){return Math.min(20,4+Math.max(0,S.meta.reopens||0)*2)}
 function manualMultiplier(){return (1+perk('crank')*.2)*(1+contract('handsOn')*.25)}
 function autoMultiplier(){return (1+perk('motor')*.2)*(1+contract('handsOff')*.25)}
-function automaticTargetSpeed(){
- let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0,normalCap=10,windCap=normalCap*(1+Math.max(0,wind));
- return Math.max(0,Math.min(windCap,S.auto*.65*autoMultiplier()*(1+wind)*(repairTime>0?1.5:1)));
-}
+function automaticTargetSpeed(){return Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(repairTime>0?1.5:1)))}
+function siteWindFactor(){return S.meta.site==='seaside'?1+Math.sin(time/15)*.25:1}
+function effectiveRotation(radians){return radians*siteWindFactor()}
 function rewardEnergy(){return Math.floor(Math.sqrt(S.total/1000)*(1+.4*perk('patentRoyalties')))}
 function openWorkshop(){paused=true;clearManualInput();$('#workshopModal').classList.add('open');renderWorkshop()}
 function renderWorkshop(){
@@ -1370,7 +1369,7 @@ function tick(now){
   if(drag!==null)sinceDragMove+=dt;let assistedHold=settings.rotationAssist&&(space||controllerHold||(drag!==null&&sinceDragMove>.2));if(assistedHold)applyManualHold(dt);
   let manualFrame=assistedHold||manualPending>0;
   let target=automaticTargetSpeed();let coast=Math.pow(2.44,perk('flywheelMastery')/3);speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15)/coast);releaseFlywheel(dt,target,space||controllerHold||drag!==null);
-  let rotation=speed*dt+manualPending;manualPending=0;let previousAngle=angle;angle+=rotation;
+  let rotation=effectiveRotation(speed*dt+manualPending);manualPending=0;let previousAngle=angle;angle+=rotation;
   let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1)*(expansionTime>0?1.6:1));
   advanceSubway(dt);
   let busInterval=12*(1-.34*Math.min(1,perk('busRoutes')/3));transportClock+=dt;if(transportClock>=busInterval){transportClock-=busInterval;
