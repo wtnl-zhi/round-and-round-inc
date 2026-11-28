@@ -1,0 +1,23 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const page=await browser.newPage({viewport:{width:1920,height:1080}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{window.requestAnimationFrame=()=>1;localStorage.clear()});
+ await page.goto(process.env.GAME_URL||'http://localhost:8765');
+ const early=await page.evaluate(()=>{paused=true;S.money=0;S.total=800;S.door=1;S.fee=0;S.group=0;S.rebirth=0;S.ended=false;S.meta.reopens=0;renderUI();return {ids:[...document.querySelectorAll('#toolbar [data-id]')].map(button=>button.dataset.id),hint:getComputedStyle($('#hint')).display,mechanics:$('#mechanics').hidden}});
+ assert.deepEqual(early.ids,['promotion','gear','flywheel','auto','door','blade'],'the corner-shop toolbar only shows its first six upgrades');
+ assert.equal(early.hint,'none','the control hint does not cover the playfield');assert.equal(early.mechanics,true,'empty gauges stay out of the playfield');
+ const department=await page.evaluate(()=>{S.door=2;renderUI();return [...document.querySelectorAll('#toolbar [data-id]')].map(button=>button.dataset.id)});
+ assert(department.includes('fee'),'admission fees unlock with the department store');assert(!department.includes('group'));
+ const station=await page.evaluate(()=>{S.door=4;S.money=10000;renderUI();return {ids:[...document.querySelectorAll('#toolbar [data-id]')].map(button=>button.dataset.id),groupKey:$('#toolbar [data-id=group]')?.parentElement.querySelector('.num')?.textContent,rebirth:$('#toolbar [data-id=rebirth]')!==null}});
+ assert(station.ids.includes('group'),'group admission unlocks with the subway station');assert.equal(station.groupKey,'9','group admission uses the original keyboard shortcut');assert.equal(station.rebirth,false,'reopening remains locked before the first completed run');
+ const groupLimit=await page.evaluate(()=>{S.group=3;let before=price(upgrades.find(u=>u.id==='group'));S.group=4;let after=price(upgrades.find(u=>u.id==='group'));renderUI();let disabled=$('#toolbar [data-id=group]').disabled,label=$('#toolbar [data-id=group]').parentElement.querySelector('.cost').textContent,firstCap=groupAdmissionCap();S.meta.reopens=1;let nextCap=groupAdmissionCap();S.meta.reopens=0;S.group=0;renderUI();return {before,after,disabled,label,firstCap,nextCap}});
+ assert.equal(groupLimit.after/groupLimit.before,2,'group admission cost doubles at each level');assert.equal(groupLimit.firstCap,4);assert.equal(groupLimit.nextCap,6,'each reopened run raises the group cap by two levels');assert(groupLimit.disabled);assert.equal(groupLimit.label,'Max');
+ const counters=await page.evaluate(()=>{S.door=0;let small=doorCounterLabel(1);S.door=12;let large=doorCounterLabel(3);return {small,large}});assert.deepEqual(counters,{small:'1 / 4',large:'3 / 800'},'the in-door visitor counter follows the reference capacity endpoints');
+ await page.evaluate(()=>{paused=false});await page.keyboard.press('9');assert.equal(await page.evaluate(()=>S.group),1,'shortcut 9 buys group admission');
+ await page.evaluate(()=>buy('rebirth'));assert.equal(await page.locator('#workshopModal').isVisible(),false,'an unfinished first run cannot be rebirthed');
+ await page.evaluate(()=>{S.ended=true;renderUI()});assert.equal(await page.locator('[data-id=rebirth]').count(),1,'reopening appears after the end of the first run');
+ await page.locator('[data-id=rebirth]').click();assert.equal(await page.locator('#workshopModal').isVisible(),true);
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: stage-locked upgrades, first-run ending gate, number 9 and uncluttered early UI');
+})().catch(error=>{console.error(error);process.exit(1)});
