@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
  const page=await browser.newPage({viewport:{width:1200,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
+ await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
  const first=await page.evaluate(()=>{S.meta.branch=1;queue=0;specialQueue=[];startEvent('giant');return {queue,specials:specialQueue.length}});assert.deepEqual(first,{queue:0,specials:0},'giants start with the second branch');
  const queued=await page.evaluate(()=>{S.meta.branch=2;startEvent('giant');let q=queue;spawnVisitor();return {q,special:specialQueue.length,visitor:people[0]}});
  assert.equal(queued.q,1);assert.equal(queued.visitor.special,'giant');assert.equal(queued.visitor.bodyRadius,.15);assert.equal(queued.visitor.weight,1);
