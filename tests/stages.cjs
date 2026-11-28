@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
  await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');
  const names=await page.evaluate(()=>[0,1,2,3,4,5,6,7,8,9,10,11,12].map(n=>buildingStage(n).name));
  assert.deepEqual(names,['街角小店','街角小店','百货商店','百货商店','地铁站','地铁站','火车站','火车站','总部大楼','总部大楼','机场航站楼','机场航站楼','城市地标']);
+ assert.deepEqual(await page.evaluate(()=>[0,1,5,9].map(doorBladeCount)),[4,3,6,6],'the turbine keeps the six blade count shown in the endgame reference');
  await page.evaluate(()=>{S.money=10000;S.door=1;queue=0;renderUI();draw()});
  const initial=await page.evaluate(()=>({radius:geo().r,image:canvas.toDataURL()}));await page.locator('[data-id=door]').click();
  assert.equal(await page.evaluate(()=>S.door),2);assert.match(await page.locator('#branchLabel').innerText(),/百货商店/);

@@ -158,6 +158,8 @@ function renderUI(){
    b.onpointerdown=()=>{if(!perk('bulkApproval'))return;clearBulkBuy();bulkRepeat=false;bulkDelay=setTimeout(()=>{bulkRepeat=true;bulkInterval=setInterval(()=>buy(id),130)},380)};
   });
  }
+ let visitorStatus=toolbar.querySelector('.visitor-status');
+ if(!visitorStatus){visitorStatus=document.createElement('span');visitorStatus.className='visitor-status';visitorStatus.textContent='需要访客';visitorStatus.setAttribute('aria-live','polite');toolbar.append(visitorStatus)}
  for(let u of visibleUpgrades){
   const b=toolbar.querySelector(`[data-id="${u.id}"]`),reb=u.id==='rebirth',routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(),groupMax=u.id==='group'&&S.group>=groupAdmissionCap(),c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u),can=!groupMax&&(reb||routeMenu||S.money>=c);
   const skipped=perk('adminTeam')&&(S.meta.adminSkips||[]).includes(u.id),description=u.id==='blade'?'叶片：'+bladeShapeName():u.desc;
@@ -172,6 +174,8 @@ function renderUI(){
  $('#prizeRow').hidden=!prizeReady;$('#prizeDraw').textContent=prizeAnimation?'🎟 转盘中':`🎟 ${S.prizeTickets}/3 · 抽奖`;$('#prizeDraw').disabled=S.prizeTickets<=0||Boolean(prizeAnimation);
  $('#prizeDraw').onclick=drawPrize;
  if($('#researchRow'))$('#researchRow').hidden=!perk('flowLab');
+ const incoming=queue>=1||arrivalSources.some(source=>source.remaining>0)||specialQueue.length>0||vehicles.some(vehicle=>(vehicle.passengers||0)>0&&!vehicle.unloaded)||people.some(person=>person.state==='approach');
+ visitorStatus.hidden=incoming;
  let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display=(S.total>0||active.length||flingTimer>0||$('#notice').style.display==='block')?'none':'block';
  $('#combo').style.display=flingTimer>0?'block':'none'; $('#combo').innerHTML='甩飞 × '+fmt(fling)+' <small>+'+Math.round(comboBonus()*100)+'%</small>';
 }
@@ -457,7 +461,7 @@ function arcWall(x,y,r,start,end,height){
  ctx.beginPath();ctx.ellipse(x,y,r,r*.58,0,start,end);ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.stroke();
 }
 function bladeShapeName(level=S.blade){return level===0?'直叶':level<3?'铲斗叶':level<6?'叶轮叶':level<9?'螺旋叶':'涡轮叶'}
-function doorBladeCount(level=S.blade){return level===0?4:level<5?3:level<9?6:8}
+function doorBladeCount(level=S.blade){return level===0?4:level<5?3:6}
 const collectionCatalog={
  guests:[['walker','普通访客'],['vip','贵宾'],['courier','快递员'],['guide','导游'],['idol','偶像'],['giant','巨人'],['cat','猫耳朋友'],['fox','狐狸朋友'],['wolf','狼耳朋友']],
  buildings:[['main-0','街角小店'],['main-2','百货商店'],['main-4','地铁站'],['main-6','火车站'],['main-8','总部大楼'],['main-10','机场航站楼'],['main-12','城市地标'],['seaside','海滨分店'],['luxury','精品店'],['airport','机场分店']],
