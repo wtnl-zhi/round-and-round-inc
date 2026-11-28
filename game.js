@@ -81,7 +81,7 @@ S.meta.totalAdmitted=Number.isFinite(S.meta.totalAdmitted)?S.meta.totalAdmitted:
 S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||0;S.flungTotal=Number(S.flungTotal)||0;S.bestCombo=Number(S.bestCombo)||0;
 
 let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0;
-let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], spawnCredit=0, time=0, transportClock=0,groundShake=0;
+let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[], spawnCredit=0, time=0, transportClock=0,groundShake=0;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
  {id:'promotion',key:'1',name:'宣传',icon:'◖',base:10,scale:1.55,desc:'增加来客'},
@@ -260,7 +260,7 @@ function renderWorkshop(){
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
  S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;S.promotion=perk('regulars')?2:0;
- queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];spawnCredit=0;particles=[];transportClock=0;S.prizeTickets=0;S.prizeClock=0;S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
+ queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];spawnCredit=0;particles=[];transportClock=0;S.prizeTickets=0;S.prizeClock=0;S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
@@ -280,7 +280,14 @@ $('#startBranch').onclick=()=>{if(!confirm('开设分店将重置本轮升级和
 
 function ellipse(x,y,rx,ry,fill,stroke,w=1){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke()}}
 function line(x1,y1,x2,y2,width=1,color='#111'){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()}
-function person(x,y,z=1,tilt=0,walk=0,special=''){
+function drawSuitcase(x,y,scale=1,rotation=0){
+ ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(scale,scale);ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.25;ctx.beginPath();ctx.roundRect(-4,-3,8,7,1.2);ctx.fill();ctx.stroke();ctx.beginPath();ctx.roundRect(-1.5,-5,3,2,1);ctx.stroke();line(-1,-1,-1,3,.8,'#555');ctx.restore();
+}
+function drawPassengerDeadline(x,y,p){
+ if(S.meta.site!=='airport'||!p?.deadline)return;
+ let cy=y-24;ellipse(x,cy,4,4,'#fff','#111',.8);line(x,cy,x,cy-2,1);line(x,cy,x+2,cy+1,.8);
+}
+function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false){
  ctx.save();ctx.translate(x,y);ctx.scale(z,z);ellipse(3,4,5,2.5,'#ddd');ctx.rotate(tilt);
  let step=Math.sin(walk)*2,limbs=[[-1,-3,-3-step,2],[1,-3,3+step,2],[-4,-9,-5+step,-4],[4,-9,5-step,-4]];
  for(let [x1,y1,x2,y2] of limbs){line(x1,y1,x2,y2,3.1,'#fff');line(x1,y1,x2,y2,1.45,'#111')}
@@ -289,6 +296,7 @@ function person(x,y,z=1,tilt=0,walk=0,special=''){
  if(special==='guide'){line(5,-18,5,-5,1.2);ctx.fillStyle='#111';ctx.fillRect(5,-18,6,4)}
  if(special==='idol'){ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.fillText('★',-5,-22)}
  if(special==='repairBot'){ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.fillRect(-5,-20,10,8);ctx.strokeRect(-5,-20,10,8);line(0,-20,0,-24,1.3);ellipse(0,-25,1.5,1.5,'#111')}
+ if(suitcase)drawSuitcase(8,-3,.7,Math.sin(walk)*.08);
  ctx.restore();
 }
 function guestScale(p,r,min=.4){return Math.max(min,r/120)*(p.special==='giant'?2.2:1)}
@@ -326,6 +334,11 @@ function drawStation(sx,sy,scale=1){
  ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.fillRect(-42,-34,84,68);ctx.strokeRect(-42,-34,84,68);
  for(let i=-29;i<34;i+=8)line(-37,i,37,i,1,'#999');line(-42,-34,-42,34,4);line(42,-34,42,34,4);
  ctx.fillStyle='#eee';ctx.fillRect(-42,-40,84,7);ctx.strokeRect(-42,-40,84,7);ctx.restore();
+}
+function drawHelicopter(x,y,scale=1){
+ ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ctx.strokeStyle='#111';ctx.fillStyle='#fff';ctx.lineWidth=1.4;
+ ctx.beginPath();ctx.ellipse(0,0,10,5,0,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(8,-1);ctx.lineTo(16,-5);ctx.lineTo(18,-4);ctx.lineTo(18,0);ctx.lineTo(8,1);ctx.stroke();
+ line(0,-5,0,-9,1.2);line(-9,-9,9,-9,1.1);line(-6,5,-8,8,1);line(6,5,8,8,1);line(-10,-6,10,-6,1.1);line(0,-9,0,-11,1.2);ctx.restore();
 }
 // Distant crowds are aggregate sprites. Near-door visitors become individual
 // colliding agents while waiting and admitted populations remain visible on both sides.
@@ -366,8 +379,11 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
 }
 function drawWaitingCrowd(x,y,r){
  crowdPointCount=0;
- if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT);drawGpuCrowdFlow(x,y,r,ENTRY,queue,false);drawGpuCrowdFlow(x,y,r,EXIT,S.total,true,7319);return}
- drawCrowdFlow(x,y,r,ENTRY,queue,false);
+ let seaside=S.meta.site==='seaside',airport=S.meta.site==='airport',left=airport?queue*.25:seaside?queue*.5:queue,right=airport?queue*.25:seaside?queue*.5:0,helicopter=airport?queue*.5:0;
+ if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT);drawGpuCrowdFlow(x,y,r,ENTRY,left,false);if(right)drawGpuCrowdFlow(x,y,r,ENTRY_RIGHT,right,false,12011);if(helicopter)drawGpuCrowdFlow(x,y,r,{x:0,y:-1},helicopter,false,24013);drawGpuCrowdFlow(x,y,r,EXIT,S.total,true,7319);return}
+ drawCrowdFlow(x,y,r,ENTRY,left,false);
+ if(right)drawCrowdFlow(x,y,r,ENTRY_RIGHT,right,false,12011);
+ if(helicopter)drawCrowdFlow(x,y,r,{x:0,y:-1},helicopter,false,24013);
  drawCrowdFlow(x,y,r,EXIT,S.total,true,7319);
 }
 
@@ -399,7 +415,7 @@ function draw(){
  }
  drawWaitingCrowd(x,y,r);
  // Draw actual simulated visitors approaching the entrance.
- for(let p of people)if(p.state==='approach')person(x+p.x*r,y+p.y*r*.58-guestLift(p,r),guestScale(p,r,.38),0,time*7+p.phase,p.special);
+ for(let p of people)if(p.state==='approach'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.38),0,time*7+p.phase,p.special,p.suitcase);drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  ellipse(x+5,y+13,r*1.02,r*.59,'#eee');ellipse(x,y,r,r*.58,'#fff');
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  // Door leaves rise above the ground plane and rotate with the axle.
@@ -412,7 +428,7 @@ function draw(){
   ctx.closePath();ctx.fillStyle='#333';ctx.shadowColor='#0004';ctx.shadowBlur=4;ctx.shadowOffsetY=3;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
   ctx.beginPath();projected.forEach((q,j)=>{if(j===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)});ctx.closePath();ctx.fillStyle='#111';ctx.strokeStyle='#080808';ctx.lineWidth=1.4;ctx.fill();ctx.stroke();ctx.restore();
  }
- for(let p of people)if(p.state==='inside')person(x+p.x*r,y+p.y*r*.58-guestLift(p,r),guestScale(p,r,.42),0,time*7+p.phase,p.special)
+ for(let p of people)if(p.state==='inside'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.42),0,time*7+p.phase,p.special,p.suitcase);drawPassengerDeadline(px,py,p)}
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
  drawHub(x,y,r,bladeCount);
  if(S.meta.orbitalGift){ctx.save();ctx.translate(x+r*.24,y-r*.16);ctx.rotate(-Math.PI/4);ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.beginPath();ctx.arc(0,0,r*.105,-.55,Math.PI+.55);ctx.stroke();ctx.beginPath();ctx.arc(0,0,r*.105,Math.PI-.55,Math.PI*2+.55);ctx.stroke();ctx.restore();ellipse(x+r*.24,y-r*.16,r*.025,r*.025,'#111')}
@@ -437,7 +453,8 @@ function draw(){
    ellipse(-length/2+12,12,4,4,'#111');ellipse(length/2-12,12,4,4,'#111');
   }ctx.restore();
  }
- for(let p of people)if(p.state==='exit'||p.state==='flying')person(x+p.x*r,y+p.y*r*.58-guestLift(p,r),guestScale(p,r,.42),p.rot||0,time*7+p.phase,p.special);
+ for(let p of people)if(p.state==='exit'||p.state==='flying'){let px=x+p.x*r,py=y+p.y*r*.58-guestLift(p,r);person(px,py,guestScale(p,r,.42),p.rot||0,time*7+p.phase,p.special,p.suitcase);drawPassengerDeadline(px,py,p)}
+ for(let bag of flyingSuitcases)drawSuitcase(x+bag.x*r,y+bag.y*r*.58,Math.max(.7,r/220),bag.rot);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
  if(drag!==null||space||manualPending>0){let px=pointerPos?.x??(x+Math.cos(angle)*r*.8),py=pointerPos?.y??(y+Math.sin(angle)*r*.46);ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x,y,r*1.16,r*.673,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ellipse(px,py,8,8,'#fff','#111',1.5);ctx.restore()}
  // Door level is anchored to the world instead of the viewport UI.
@@ -448,7 +465,7 @@ function admit(n){n=Math.min(Math.floor(queue),n);if(n<=0)return;queue-=n;awardA
 function awardAdmission(n,visitor=null){
  if(visitor?.special==='repairBot')return;
  if(!S.ended)n=Math.min(n,Math.max(0,HUMANITY-S.total));if(n<=0)return;S.total+=n;S.meta.totalAdmitted+=n;
- let siteBonus=S.meta.site==='luxury'?1.8:S.meta.site==='airport'?1.5:1;
+ let siteBonus=S.meta.site==='luxury'?1.8:S.meta.site==='airport'?(visitor?.deadline>0?1.5:1):1;
  let researchBonus=1+Math.min(2,S.research*.12),feeNegotiation=Math.pow(2.07,perk('feeNegotiation')/3),crankBonus=manualCranking?Math.pow(1.8,perk('crank')/3):1,vipBonus=visitor?.special==='idol'&&perk('vipInvitations')?3.38:1,busBonus=visitor?.source==='bus'&&contract('busCompany')?1.3:1;
  let perGuest=(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*feeNegotiation*researchBonus*siteBonus*(festivalTime>0?1.5:1)*(1+comboBonus());
  let giantBonus=visitor?.special==='giant'?Math.max(perGuest*12,rate*3*perGuest*crankBonus):0;
@@ -466,35 +483,44 @@ function bladePoints(){let curve=S.blade>=6?1.3:S.blade>=3?.75:S.blade>=1?.5:0,s
 function bladeHalfWidth(t){return S.blade===0?.018:.012+.108*t}
 function bladeSegments(shape){return shape.slice(0,-1).map((A,j)=>{let B=shape[j+1],vx=B.x-A.x,vy=B.y-A.y,len=Math.hypot(vx,vy);return {ax:A.x,ay:A.y,ux:vx/len,uy:vy/len,len,collisionRadius:PERSON_RADIUS+bladeHalfWidth((j+.5)/(shape.length-1))}})}
 function bladeOutline(points){let left=[],right=[];for(let i=0;i<points.length;i++){let prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)],dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,w=bladeHalfWidth(i/(points.length-1)),p=points[i];left.push({x:p.x+nx*w,y:p.y+ny*w});right.push({x:p.x-nx*w,y:p.y-ny*w})}return left.concat(right.reverse())}
-const ENTRY={x:-.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
+const ENTRY={x:-.5,y:.8660254}, ENTRY_RIGHT={x:.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
+function guestEntry(p){return p?.entrySide===1?ENTRY_RIGHT:ENTRY}
 function normalizeAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function openingAngle(p,dir){return Math.abs(normalizeAngle(Math.atan2(p.y,p.x)-Math.atan2(dir.y,dir.x)))<.38}
 function spawnVisitor(){
  if(queue<1||people.length>=Math.min(settings.crowdLimit,PHYSICAL_CROWD_CAP))return false;
  let group=Math.pow(2,Math.min(S.group,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3)));
  let special=specialQueue.shift()||null;
+ let source=special?null:arrivalSources[0]||null,entrySide=0,helicopter=false;
+ if(!special&&!source&&S.meta.site==='seaside')entrySide=Math.random()<.5?1:-1;
+ if(!special&&!source&&S.meta.site==='airport'){
+  let arrival=Math.random();if(arrival<.25)entrySide=-1;else if(arrival<.5)entrySide=1;else{helicopter=true;entrySide=Math.random()<.5?1:-1}
+ }
+ let entry=entrySide===1?ENTRY_RIGHT:ENTRY;
+ if(helicopter)source={type:'helicopter',remaining:group,x:entry.x*2.2,y:entry.y*2.2,ephemeral:true};
  let giantChance=.008*(perk('giantInvitation')?3:1)*(contract('giantRegulars')?2:1);
- if(!special&&S.meta.branch>=2&&Math.random()<giantChance)special={type:'giant',remaining:0};
- let source=special?null:arrivalSources[0];
+ if(!special&&!source&&S.meta.branch>=2&&Math.random()<giantChance)special={type:'giant',remaining:0};
  let weight=special?(special.type==='idol'&&perk('vipInvitations')?3:1):Math.min(Math.floor(queue),Math.max(group,Math.ceil(queue/80)),group,source?source.remaining:Infinity);
- queue-=weight;if(source){source.remaining-=weight;if(source.remaining<=0)arrivalSources.shift()}
+ queue-=weight;if(source&&!source.ephemeral){source.remaining-=weight;if(source.remaining<=0)arrivalSources.shift()}
  let lane=(Math.random()-.5)*.35,dist=1.5+Math.random()*.9;
- let x=source?source.x+(Math.random()-.5)*.25:ENTRY.x*dist+ENTRY.y*lane;
- let y=source?source.y+(Math.random()-.5)*.25:ENTRY.y*dist-ENTRY.x*lane;
- people.push({state:'approach',x,y,weight,lane,source:source?.type||'walk',phase:Math.random()*6,turn:0,collisions:0,special:special?.type||'',remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .15 : PERSON_RADIUS,stepClock:0,jump:0});
+ let x=source?source.x+(Math.random()-.5)*.25:entry.x*dist+entry.y*lane;
+ let y=source?source.y+(Math.random()-.5)*.25:entry.y*dist-entry.x*lane;
+ let airport=S.meta.site==='airport';
+ people.push({state:'approach',x,y,weight,lane,entrySide,source:source?.type||'walk',phase:Math.random()*6,turn:0,collisions:0,special:special?.type||'',remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .15 : PERSON_RADIUS,stepClock:0,jump:0,deadline:airport?45:0,suitcase:airport,heliTime:helicopter?1.1:0});
  return true;
 }
 function startFlying(p,omega){
  p.state='flying';p.flight=0;p.rot=0;
  let rad=Math.hypot(p.x,p.y)||1;
- p.vx=-p.y/rad*(1.1+omega*.12)+ENTRY.x*.4;p.vy=p.x/rad*(1.1+omega*.12)+ENTRY.y*.4;
+ let entry=guestEntry(p);p.vx=-p.y/rad*(1.1+omega*.12)+entry.x*.4;p.vy=p.x/rad*(1.1+omega*.12)+entry.y*.4;
+ if(p.suitcase){flyingSuitcases.push({x:p.x,y:p.y,vx:-p.vy*.7,vy:p.vx*.7-.35,rot:0,life:1.4});p.suitcase=false}
  fling+=p.weight;S.flungTotal+=p.weight;S.bestCombo=Math.max(S.bestCombo,fling);flingTimer=2+perk('breathing')*.3;
 }
 function simulateCrowd(dt,startAngle,omega){
  spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1));
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
  const shape=bladeSegments(bladePoints()),count=doorBladeCount();
- for(let p of people)if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;
+ for(let p of people){if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;if(S.meta.site==='airport'&&p.deadline>0)p.deadline=Math.max(0,p.deadline-dt);if(p.heliTime>0)p.heliTime=Math.max(0,p.heliTime-dt)}
  let steps=Math.max(1,Math.ceil(Math.abs(omega)*dt/.045)), sub=dt/steps;
  for(let step=0;step<steps;step++){
   let a0=startAngle+omega*sub*step, a1=a0+omega*sub;
@@ -503,7 +529,7 @@ function simulateCrowd(dt,startAngle,omega){
    p.jump=Math.max(0,(p.jump||0)-sub*.22);
    if(p.special==='giant'&&(p.state==='approach'||p.state==='inside')){p.stepClock=(p.stepClock||0)+sub;if(p.stepClock>=.48){p.stepClock-=.48;p.jump=.04;groundShake=Math.max(groundShake,1.4);for(let q of people)if(q!==p&&(q.state==='inside'||q.state==='approach')&&Math.hypot(q.x-p.x,q.y-p.y)<.42)q.jump=Math.max(q.jump||0,.085)}}
    if(p.state==='approach'){
-    let lane=(p.lane||0)*.5,tx=ENTRY.x*.88+ENTRY.y*lane,ty=ENTRY.y*.88-ENTRY.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : 1.5)*sub*(S.gulpTime>0?2:1);
+    let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : 1.5)*sub*(S.gulpTime>0?2:1);
     if(d<=move){p.x=tx;p.y=ty;p.state='inside';p.turn=0}else{p.x+=dx/d*move;p.y+=dy/d*move}
    }else if(p.state==='inside'){
     let ox=p.x,oy=p.y,tx=EXIT.x*1.18,ty=EXIT.y*1.18,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy)||1;
@@ -540,7 +566,7 @@ function simulateCrowd(dt,startAngle,omega){
     p.x+=EXIT.x*sub*.9;p.y+=EXIT.y*sub*.9;if(Math.hypot(p.x,p.y)>3)p.state='done';
    }else if(p.state==='flying'){
     p.flight+=sub;p.x+=p.vx*sub;p.y+=p.vy*sub;p.vy+=1.2*sub;p.rot+=sub*8;
-    if(p.flight>1.5){if(p.special){p.state='approach';p.x=ENTRY.x*1.8;p.y=ENTRY.y*1.8;p.rot=0}else{queue+=p.weight;p.state='done'}}
+    if(p.flight>1.5){if(p.special){let entry=guestEntry(p);p.state='approach';p.x=entry.x*1.8;p.y=entry.y*1.8;p.rot=0}else{queue+=p.weight;p.state='done'}}
    }
   }
  }
@@ -733,6 +759,7 @@ function tick(now){
   advanceVehicles(dt);
   manualCranking=manualFrame;
   if(dt>0)simulateCrowd(dt,previousAngle,rotation/dt);
+  if(dt>0){for(let bag of flyingSuitcases){bag.x+=bag.vx*dt;bag.y+=bag.vy*dt;bag.vy+=.9*dt;bag.rot+=dt*7;bag.life-=dt}flyingSuitcases=flyingSuitcases.filter(bag=>bag.life>0)}
   if(dt>0)advancePermanentPerks(dt);
   particles=particles.filter(p=>p.life>0);for(let p of particles){p.y-=dt*25;p.life-=dt}
   if(flingTimer>0){flingTimer-=dt;if(flingTimer<=0)fling=0}
