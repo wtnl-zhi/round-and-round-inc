@@ -1,6 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const canvas = $('#scene'), ctx = canvas.getContext('2d');
+const crowdCanvas=$('#crowdScene');let crowdRenderer=null,crowdPointCount=0;
 const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const SETTINGS_KEY='rounddoor-settings-v1';
 const crowdLimits=[60,120,180,300,480,800,1200,1500,5000,20000,100000,200000,500000,1000000];
@@ -17,6 +18,46 @@ try{
  }
 }catch(_){}
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch(_){}}
+
+function makeCrowdRenderer(){
+ const gl=crowdCanvas.getContext('webgl2',{alpha:true,antialias:false,depth:false,stencil:false,premultipliedAlpha:false});if(!gl)return null;
+ const debug=gl.getExtension('WEBGL_debug_renderer_info'),renderer=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'';
+ if(/swiftshader|llvmpipe|softpipe/i.test(renderer))return null;
+ const vertex=`#version 300 es
+precision highp float;precision highp int;
+uniform vec2 u_resolution;uniform vec2 u_center;uniform vec2 u_direction;
+uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_size;
+uniform uint u_seed;out float v_tone;
+uint hash(uint n){n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;return n;}
+float random01(uint n){return float(hash(n))/4294967295.0;}
+void main(){
+ uint id=uint(gl_InstanceID)+u_seed;float u=random01(id*2u+1u),v=random01(id*2u+2u),phase=random01(id+17000u)*6.2831853;
+ float flow=fract(u+u_directionSign*u_time*.0125);
+ float edge=.5+.28*sin(flow*12.56+1.2)+.12*sin(flow*31.4+2.4);
+ float bend=.5+.38*sin(flow*8.8+3.2)+.12*cos(flow*22.0+1.8);
+ float lengthNoise=.5+.35*sin(flow*7.4+5.1)+.15*cos(flow*19.0+1.8);
+ float spread=(.42+flow*3.25)*(.78+edge*.42);
+ float along=1.45+flow*4.65+(lengthNoise-.5)*.5*flow;
+ float side=(v-.5)*2.0*spread+(bend-.5)*.88*flow+sin(flow*8.4+phase)*.035;
+ vec2 ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
+ vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*.58);
+ vec2 clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
+ gl_Position=vec4(clip,0.0,1.0);gl_PointSize=u_size*(.82+random01(id*7u+3u)*.42);v_tone=.04+random01(id*13u+5u)*.13;
+}`;
+ const fragment=`#version 300 es
+precision highp float;in float v_tone;out vec4 out_color;
+void main(){vec2 p=gl_PointCoord-vec2(.5);if(dot(p,p)>.25)discard;out_color=vec4(vec3(v_tone),.96);}`;
+ function shader(type,source){let s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){gl.deleteShader(s);return null}return s}
+ const vs=shader(gl.VERTEX_SHADER,vertex),fs=shader(gl.FRAGMENT_SHADER,fragment);if(!vs||!fs)return null;
+ const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);return null}
+ gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
+ const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_size','u_seed'];
+ const uniforms=Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));
+ return {gl,program,uniforms};
+}
+crowdRenderer=makeCrowdRenderer();
+crowdCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();crowdRenderer=null});
 
 const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,subway:0,train:0,plane:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,deliveryClock:0,deliveryFast:0,gearDiscount:0,research:0,ended:false};
 let S = {...defaults};
@@ -95,7 +136,7 @@ function buyCheapest(){
  let candidates=upgrades.filter(u=>u.id!=='rebirth'&&u.id!=='research'&&!(u.id==='promotion'&&S.promotion>=3)).map(u=>({u,c:price(u)})).filter(v=>S.money>=v.c).sort((a,b)=>a.c-b.c);
  if(candidates.length){buy(candidates[0].u.id);say('行政团队：已购买 '+candidates[0].u.name)}else say('行政团队：目前没有可购买的升级');
 }
-function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0)}
+function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;crowdCanvas.width=innerWidth*d;crowdCanvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);if(crowdRenderer){crowdRenderer.gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);crowdRenderer.gl.useProgram(crowdRenderer.program)}}
 addEventListener('resize',resize); resize();
 function geo(){
  let w=innerWidth,h=innerHeight,cap=12+(perk('expansionPermit')?4:0),r=Math.min(w*.16,h*.29,310)*(1+Math.min(S.door,cap)*.04);
@@ -235,8 +276,8 @@ function person(x,y,z=1,tilt=0,walk=0,special=''){
  ctx.restore();
 }
 function wallSegment(x1,y1,x2,y2,height,detail=0){
- ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x2,y2+height);ctx.lineTo(x1,y1+height);ctx.closePath();ctx.fillStyle='#e9e9e9';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#111';ctx.stroke();
- line(x1,y1-3,x2,y2-3,1.2);line(x1,y1-3,x1,y1,1);line(x2,y2-3,x2,y2,1);
+ ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x2,y2+height);ctx.lineTo(x1,y1+height);ctx.closePath();ctx.fillStyle='#e9e9e9';ctx.shadowColor='#0003';ctx.shadowBlur=8;ctx.shadowOffsetY=5;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.lineWidth=1.5;ctx.strokeStyle='#111';ctx.stroke();
+ line(x1,y1-3,x2,y2-3,1.2);line(x1,y1+height,x2,y2+height,1,'#999');line(x1,y1-3,x1,y1,1);line(x2,y2-3,x2,y2,1);
  if(detail){
   const width=Math.hypot(x2-x1,y2-y1),count=Math.floor(width/(detail>=3?20:30));
   for(let i=1;i<count;i++){
@@ -272,23 +313,39 @@ function drawStation(sx,sy,scale=1){
 // colliding agents while waiting and admitted populations remain visible on both sides.
 function crowdNoise(n){n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);return ((n^(n>>>16))>>>0)/4294967296}
 const distantCrowd=Array.from({length:20000},(_,i)=>({u:crowdNoise(i*2+1),v:crowdNoise(i*2+2),phase:crowdNoise(i+17000)*6.28}));
+const crowdFieldProfiles=Array.from({length:3},(_,profile)=>Array.from({length:9},(_,i)=>crowdNoise(83000+profile*1009+i*2)));
+function crowdFieldWave(flow,profile){let p=Math.max(0,Math.min(1,flow))*8,i=Math.min(7,Math.floor(p)),t=p-i;t=t*t*(3-2*t);let v=crowdFieldProfiles[profile];return v[i]+(v[i+1]-v[i])*t}
 function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
  let visiblePopulation=Math.min(population,settings.crowdLimit),count=Math.min(distantCrowd.length,Math.floor(Math.max(0,visiblePopulation-80)*.12));if(!count)return;
+ crowdPointCount+=count;
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
-  let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8,along=1.6+flow*4.8,side=(p.v-.5)*(.6+flow*3.4);
+  let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8;
+  let edge=crowdFieldWave(flow,0),bend=crowdFieldWave(flow,1),length=crowdFieldWave(flow,2);
+  let spread=(.42+flow*3.25)*(.78+edge*.42),along=1.45+flow*4.65+(length-.5)*.5*flow;
+  let side=(p.v-.5)*2*spread+(bend-.5)*.88*flow+Math.sin(flow*8.4+p.phase)*.035;
   let px=x+r*(direction.x*along+direction.y*side)+Math.sin(time*1.5+p.phase)*.6;
   let py=y+r*.58*(direction.y*along-direction.x*side);
-  if(px>-3&&px<innerWidth+3&&py>-3&&py<innerHeight+3)ctx.fillRect(px,py,1.5,2.5);
+  if(px>-3&&px<innerWidth+3&&py>-3&&py<innerHeight+3){let size=.82+p.phase/6.28*.28;ctx.fillRect(px,py,1.25+size*.3,2.15+size*.65)}
  }
 }
+function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
+ let count=Math.min(settings.crowdLimit,Math.floor(Math.max(0,population)));if(!count)return;
+ crowdPointCount+=count;
+ let {gl,program,uniforms:u}=crowdRenderer;gl.useProgram(program);
+ gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
+ gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*1.25);gl.uniform1ui(u.u_seed,seed);
+ gl.drawArraysInstanced(gl.POINTS,0,1,count);
+}
 function drawWaitingCrowd(x,y,r){
+ crowdPointCount=0;
+ if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT);drawGpuCrowdFlow(x,y,r,ENTRY,queue,false);drawGpuCrowdFlow(x,y,r,EXIT,S.total,true,7319);return}
  drawCrowdFlow(x,y,r,ENTRY,queue,false);
  drawCrowdFlow(x,y,r,EXIT,S.total,true,7319);
 }
 
 function draw(){
  let {w,h,x,y,r}=geo(), stage=buildingStage(),detail=buildingStages.indexOf(stage),slope=detail>=2?.43:.76;
- ctx.clearRect(0,0,w,h);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+ ctx.clearRect(0,0,w,h);
  // Each branch has its own quiet monochrome environment.
  if(S.meta.site==='seaside'){
   ctx.strokeStyle='#ddd';ctx.lineWidth=1.5;for(let j=0;j<5;j++){ctx.beginPath();for(let px=0;px<w;px+=12){let py=h*.1+j*18+Math.sin(px*.018+time*.6+j)*4;if(px===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)}ctx.stroke()}
@@ -298,8 +355,8 @@ function draw(){
   for(let j=0;j<w;j+=75)line(j,0,j-h*.25,h*.25,1,'#eee');for(let j=0;j<h*.25;j+=35)line(0,j,w,j,1,'#eee');
  }
  // A single diagonal building wall meets the two sides of the door.
- let wallHeight=7+Math.min(detail,3)*5;
- let laneEdge=r*.04;
+ let wallHeight=r*(.19+Math.min(detail,3)*.022);
+ let laneEdge=r*.055;
  wallSegment(0,y-x*slope-laneEdge,x-r*.71,y-r*.71*slope-laneEdge,wallHeight,detail);
  wallSegment(0,y-x*slope+laneEdge,x-r*.71,y-r*.71*slope+laneEdge,wallHeight,detail);
  wallSegment(x+r*.71,y+r*.71*slope-laneEdge,w,y+(w-x)*slope-laneEdge,wallHeight,detail);
@@ -319,10 +376,12 @@ function draw(){
  // Door leaves rise above the ground plane and rotate with the axle.
  let bladeCount=doorBladeCount(),height=Math.max(15,r*.19);
  for(let i=0;i<bladeCount;i++){
-  let a=angle+i*Math.PI*2/bladeCount,points=bladePoints();
-  ctx.beginPath();points.forEach((q,j)=>{let px=x+(q.x*Math.cos(a)-q.y*Math.sin(a))*r,py=y+(q.x*Math.sin(a)+q.y*Math.cos(a))*r*.58;if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)});
-  for(let j=points.length-1;j>=0;j--){let q=points[j];ctx.lineTo(x+(q.x*Math.cos(a)-q.y*Math.sin(a))*r,y+(q.x*Math.sin(a)+q.y*Math.cos(a))*r*.58-height)}
-  ctx.closePath();ctx.fillStyle='#171717';ctx.fill();
+  let a=angle+i*Math.PI*2/bladeCount,points=bladeOutline(bladePoints()),c=Math.cos(a),s=Math.sin(a);
+  let projected=points.map(q=>({x:x+(q.x*c-q.y*s)*r,y:y+(q.x*s+q.y*c)*r*.58}));
+  ctx.save();ctx.beginPath();projected.forEach((q,j)=>{if(j===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)});
+  for(let j=projected.length-1;j>=0;j--)ctx.lineTo(projected[j].x,projected[j].y+height);
+  ctx.closePath();ctx.fillStyle='#333';ctx.shadowColor='#0004';ctx.shadowBlur=4;ctx.shadowOffsetY=3;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  ctx.beginPath();projected.forEach((q,j)=>{if(j===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)});ctx.closePath();ctx.fillStyle='#111';ctx.strokeStyle='#080808';ctx.lineWidth=1.4;ctx.fill();ctx.stroke();ctx.restore();
  }
  for(let p of people)if(p.state==='inside')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/120),0,time*7+p.phase,p.special)
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
@@ -370,7 +429,9 @@ function awardAdmission(n,visitor=null){
 
 // Visitors are physical circles in the unprojected floor plane. Rendering merely
 // projects this same simulation onto the isometric scene.
-function bladePoints(){let curve=S.blade>=6?1.3:S.blade>=3?.75:S.blade>=1?.5:.35,segments=10;return Array.from({length:segments+1},(_,i)=>{let t=i/segments;return {x:.9*t,y:curve*t*(1-t)}})}
+function bladePoints(){let curve=S.blade>=6?1.3:S.blade>=3?.75:S.blade>=1?.5:.58,segments=10;return Array.from({length:segments+1},(_,i)=>{let t=i/segments;return {x:.9*t,y:curve*t*(1-t)}})}
+function bladeHalfWidth(t){return .012+.108*t}
+function bladeOutline(points){let left=[],right=[];for(let i=0;i<points.length;i++){let prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)],dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,w=bladeHalfWidth(i/(points.length-1)),p=points[i];left.push({x:p.x+nx*w,y:p.y+ny*w});right.push({x:p.x-nx*w,y:p.y-ny*w})}return left.concat(right.reverse())}
 const ENTRY={x:-.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
 function normalizeAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function openingAngle(p,dir){return Math.abs(normalizeAngle(Math.atan2(p.y,p.x)-Math.atan2(dir.y,dir.x)))<.38}
@@ -419,8 +480,9 @@ function simulateCrowd(dt,startAngle,omega){
       let localX=cn*p.x+sn*p.y,localY=-sn*p.x+cn*p.y;
       let oldSide=ux*(oldY-A.y)-uy*(oldX-A.x),newSide=ux*(localY-A.y)-uy*(localX-A.x);
       let oldAlong=ux*(oldX-A.x)+uy*(oldY-A.y),along=ux*(localX-A.x)+uy*(localY-A.y);
-      if(Math.max(along,oldAlong)>-PERSON_RADIUS && Math.min(along,oldAlong)<len+PERSON_RADIUS && (oldSide*newSide<0||Math.abs(newSide)<PERSON_RADIUS)){
-       let side=oldSide>=0?1:-1,correction=side*PERSON_RADIUS-newSide;
+      let collisionRadius=PERSON_RADIUS+bladeHalfWidth((j+.5)/(shape.length-1));
+      if(Math.max(along,oldAlong)>-collisionRadius && Math.min(along,oldAlong)<len+collisionRadius && (oldSide*newSide<0||Math.abs(newSide)<collisionRadius)){
+       let side=oldSide>=0?1:-1,correction=side*collisionRadius-newSide;
        localX+=-uy*correction;localY+=ux*correction;
        p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;p.collisions++;
        carried=true;
@@ -478,8 +540,9 @@ function resolveVisitorContacts(finalAngle){
     let A=shape[j],B=shape[j+1],vx=B.x-A.x,vy=B.y-A.y,len=Math.hypot(vx,vy),ux=vx/len,uy=vy/len;
     let lx=c*p.x+s*p.y,ly=-s*p.x+c*p.y,oldSide=ux*(oy-A.y)-uy*(ox-A.x),newSide=ux*(ly-A.y)-uy*(lx-A.x);
     let along=ux*(lx-A.x)+uy*(ly-A.y),oldAlong=ux*(ox-A.x)+uy*(oy-A.y);
-    if(Math.max(along,oldAlong)>-PERSON_RADIUS&&Math.min(along,oldAlong)<len+PERSON_RADIUS&&(oldSide*newSide<0||Math.abs(newSide)<PERSON_RADIUS)){
-     let correction=(oldSide>=0?1:-1)*PERSON_RADIUS-newSide;lx-=uy*correction;ly+=ux*correction;p.x=c*lx-s*ly;p.y=s*lx+c*ly;
+    let collisionRadius=PERSON_RADIUS+bladeHalfWidth((j+.5)/(shape.length-1));
+    if(Math.max(along,oldAlong)>-collisionRadius&&Math.min(along,oldAlong)<len+collisionRadius&&(oldSide*newSide<0||Math.abs(newSide)<collisionRadius)){
+     let correction=(oldSide>=0?1:-1)*collisionRadius-newSide;lx-=uy*correction;ly+=ux*correction;p.x=c*lx-s*ly;p.y=s*lx+c*ly;
     }
    }
   }
