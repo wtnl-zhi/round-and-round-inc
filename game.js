@@ -6,7 +6,7 @@ const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const SETTINGS_KEY='rounddoor-settings-v1';
 const crowdLimits=[60,120,180,300,480,800,1200,1500,2000,5000,20000,100000,200000,500000,1000000];
 const PHYSICAL_CROWD_CAP=2000;
-const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:180};
+const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:180,rotationAssist:true};
 let settings={...settingDefaults};
 try{
  const saved=JSON.parse(localStorage.getItem(SETTINGS_KEY));
@@ -15,6 +15,7 @@ try{
   if(Number.isFinite(saved.brightness))settings.brightness=Math.max(60,Math.min(100,saved.brightness));
   if(Number.isFinite(saved.zoom))settings.zoom=Math.max(.6,Math.min(1.4,saved.zoom));
   if(crowdLimits.includes(saved.crowdLimit))settings.crowdLimit=saved.crowdLimit;
+  if(typeof saved.rotationAssist==='boolean')settings.rotationAssist=saved.rotationAssist;
  }
 }catch(_){}
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch(_){}}
@@ -185,6 +186,7 @@ $('#resume').onclick=()=>{paused=false;last=performance.now();$('#modal').classL
 function applySettings(){
  document.body.style.filter=(settings.theme==='dark'?'invert(1) ':'')+'brightness('+(settings.brightness/100)+')';
  $('#themeSelect').value=settings.theme;$('#brightness').value=settings.brightness;$('#brightnessValue').textContent=settings.brightness+'%';
+ $('#rotationAssist').checked=settings.rotationAssist;
  $('#zoom').value=Math.round(settings.zoom*100);$('#zoomValue').textContent=Math.round(settings.zoom*100)+'%';$('#crowdLimit').value=String(settings.crowdLimit);
  draw();
 }
@@ -192,6 +194,7 @@ $('#settingsButton').onclick=()=>{$('#modal').classList.remove('open');$('#setti
 $('#closeSettings').onclick=()=>{$('#settingsModal').classList.remove('open');$('#modal').classList.add('open')};
 $('#themeSelect').onchange=e=>{settings.theme=e.target.value==='dark'?'dark':'light';saveSettings();applySettings()};
 $('#brightness').oninput=e=>{settings.brightness=Math.max(60,Math.min(100,Number(e.target.value)));saveSettings();applySettings()};
+$('#rotationAssist').onchange=e=>{settings.rotationAssist=e.target.checked;saveSettings()};
 $('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.value)/100));saveSettings();applySettings()};
 $('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if(crowdLimits.includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
@@ -302,7 +305,7 @@ function arcWall(x,y,r,start,end,height){
  ctx.closePath();ctx.fillStyle='#e7e7e7';ctx.shadowColor='#0004';ctx.shadowBlur=8;ctx.shadowOffsetY=5;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.strokeStyle='#222';ctx.lineWidth=1.3;ctx.stroke();
  ctx.beginPath();ctx.ellipse(x,y,r,r*.58,0,start,end);ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.stroke();
 }
-function doorBladeCount(level=S.blade){return level<5?3:level<9?6:8}
+function doorBladeCount(level=S.blade){return level===0?4:level<5?3:level<9?6:8}
 function drawHub(x,y,r,count){
  ellipse(x,y,r*.3,r*.174,'#eee','#111',3);
  ellipse(x,y,r*.205,r*.119,'#fff','#111',2);
@@ -325,8 +328,17 @@ function crowdNoise(n){n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15)
 const distantCrowd=Array.from({length:20000},(_,i)=>({u:crowdNoise(i*2+1),v:crowdNoise(i*2+2),phase:crowdNoise(i+17000)*6.28}));
 const crowdFieldProfiles=Array.from({length:3},(_,profile)=>Array.from({length:9},(_,i)=>crowdNoise(83000+profile*1009+i*2)));
 function crowdFieldWave(flow,profile){let p=Math.max(0,Math.min(1,flow))*8,i=Math.min(7,Math.floor(p)),t=p-i;t=t*t*(3-2*t);let v=crowdFieldProfiles[profile];return v[i]+(v[i+1]-v[i])*t}
+function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0){
+ for(let i=0;i<count;i++){
+  let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*2.8+(outward?1:-1)*time*.06+4800)%2.8)/2.8;
+  let spread=.12+flow*.95,along=1.05+flow*2.3,side=(p.v-.5)*2*spread+Math.sin(flow*8.4+p.phase)*.025;
+  let px=x+r*(direction.x*along+direction.y*side)+Math.sin(time*1.5+p.phase)*.6,py=y+r*.58*(direction.y*along-direction.x*side);
+  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,1-flow*.38,0,time*7+p.phase);
+ }
+}
 function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
- let visiblePopulation=Math.min(population,settings.crowdLimit),count=Math.min(distantCrowd.length,Math.floor(Math.max(0,visiblePopulation-80)*.12));if(!count)return;
+ let visiblePopulation=Math.min(population,settings.crowdLimit),count=Math.min(distantCrowd.length,Math.floor(Math.max(0,visiblePopulation)));if(!count)return;
+ if(count<=120){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset);return}
  crowdPointCount+=count;
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
   let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8;
@@ -341,6 +353,7 @@ function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
 function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
  let count=Math.min(settings.crowdLimit,Math.floor(Math.max(0,population)));if(!count)return;
  crowdPointCount+=count;
+ if(count<=120){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed);return}
  let {gl,program,uniforms:u}=crowdRenderer;gl.useProgram(program);
  gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
  gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*3.1);gl.uniform1ui(u.u_seed,seed);
@@ -354,7 +367,7 @@ function drawWaitingCrowd(x,y,r){
 }
 
 function draw(){
- let {w,h,x,y,r}=geo(), stage=buildingStage(),detail=buildingStages.indexOf(stage),slope=detail>=2?.43:.76;
+ let {w,h,x,y,r}=geo(), stage=buildingStage(),detail=buildingStages.indexOf(stage),slope=.45;
  ctx.clearRect(0,0,w,h);
  // Each branch has its own quiet monochrome environment.
  if(S.meta.site==='seaside'){
@@ -419,7 +432,7 @@ function draw(){
  }
  for(let p of people)if(p.state==='exit'||p.state==='flying')person(x+p.x*r,y+p.y*r*.58,Math.max(.42,r/120),p.rot||0,time*7+p.phase,p.special);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}
- if(drag!==null||space){let px=pointerPos?.x??(x+Math.cos(angle)*r*.75),py=pointerPos?.y??(y+Math.sin(angle)*r*.43);ctx.save();ctx.setLineDash([4,4]);ellipse(px,py,18,18,null,'#111',1.5);ctx.restore()}
+ if(drag!==null||space||manualPending>0){let px=pointerPos?.x??(x+Math.cos(angle)*r*.8),py=pointerPos?.y??(y+Math.sin(angle)*r*.46);ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x,y,r*1.16,r*.673,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ellipse(px,py,8,8,'#fff','#111',1.5);ctx.restore()}
  // Door level is anchored to the world instead of the viewport UI.
  let lx=x+r*.78,ly=y+r*.82;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-22,ly-13,50,22,4);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='12px system-ui';ctx.fillText('Lv.'+(S.door+1),lx-17,ly+3);
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(p.x-13,p.y-13,36,20,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='bold 11px system-ui';ctx.fillText(p.text,p.x-8,p.y+1)}ctx.globalAlpha=1;
@@ -439,8 +452,8 @@ function awardAdmission(n,visitor=null){
 
 // Visitors are physical circles in the unprojected floor plane. Rendering merely
 // projects this same simulation onto the isometric scene.
-function bladePoints(){let curve=S.blade>=6?1.3:S.blade>=3?.75:S.blade>=1?.5:.58,segments=10;return Array.from({length:segments+1},(_,i)=>{let t=i/segments;return {x:.9*t,y:curve*t*(1-t)}})}
-function bladeHalfWidth(t){return .012+.108*t}
+function bladePoints(){let curve=S.blade>=6?1.3:S.blade>=3?.75:S.blade>=1?.5:0,segments=10;return Array.from({length:segments+1},(_,i)=>{let t=i/segments;return {x:.9*t,y:curve*t*(1-t)}})}
+function bladeHalfWidth(t){return S.blade===0?.018:.012+.108*t}
 function bladeSegments(shape){return shape.slice(0,-1).map((A,j)=>{let B=shape[j+1],vx=B.x-A.x,vy=B.y-A.y,len=Math.hypot(vx,vy);return {ax:A.x,ay:A.y,ux:vx/len,uy:vy/len,len,collisionRadius:PERSON_RADIUS+bladeHalfWidth((j+.5)/(shape.length-1))}})}
 function bladeOutline(points){let left=[],right=[];for(let i=0;i<points.length;i++){let prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)],dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,w=bladeHalfWidth(i/(points.length-1)),p=points[i];left.push({x:p.x+nx*w,y:p.y+ny*w});right.push({x:p.x-nx*w,y:p.y-ny*w})}return left.concat(right.reverse())}
 const ENTRY={x:-.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
@@ -502,7 +515,7 @@ function simulateCrowd(dt,startAngle,omega){
      if(p.state!=='inside')break;
     }
     if(p.state!=='inside')continue;
-    if(carried&&omega!==0){let px=p.x,py=p.y,r0=Math.hypot(px,py)||1,travel=(a1-a0)*r0*.55;p.x=px-py/r0*travel;p.y=py+px/r0*travel}
+    if(carried&&omega!==0){let px=p.x,py=p.y,r0=Math.hypot(px,py)||1,carry=omega>5?2.4:.55,travel=(a1-a0)*r0*carry;p.x=px-py/r0*travel;p.y=py+px/r0*travel}
     let radius=Math.hypot(p.x,p.y);
     let atExit=openingAngle(p,EXIT)&&p.turn>1.3;
     if(radius>1.02&&atExit){p.state='exit';awardAdmission(p.weight,p);if(S.ended&&paused)return}
@@ -545,6 +558,7 @@ function resolveVisitorContacts(finalAngle){
   if(p.state!=='inside')continue;
   // A neighbour cannot push a person through a door panel during separation.
   let prev=before.get(p);
+  if(Math.abs(p.x-prev.x)<1e-9&&Math.abs(p.y-prev.y)<1e-9)continue;
   for(let blade of blades){
    let {c,s}=blade,ox=c*prev.x+s*prev.y,oy=-s*prev.x+c*prev.y;
    let lx=c*p.x+s*p.y,ly=-s*p.x+c*p.y;
@@ -649,8 +663,8 @@ function tick(now){
  let dt=Math.max(0,Math.min(.05,(now-last)/1000));last=Math.max(last,now);
  if(!paused){
   time+=dt;S.runSeconds+=dt;updateEvents(dt);S.gulpTime=Math.max(0,S.gulpTime-dt);
-  if(drag!==null)sinceDragMove+=dt;let manualHold=space||(drag!==null&&sinceDragMove>.2);if(manualHold)applyManualHold(dt);
-  let manualFrame=space||(drag!==null&&sinceDragMove>.2)||manualPending>0;
+  if(drag!==null)sinceDragMove+=dt;let assistedHold=settings.rotationAssist&&(space||(drag!==null&&sinceDragMove>.2));if(assistedHold)applyManualHold(dt);
+  let manualFrame=assistedHold||manualPending>0;
   let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)*(repairTime>0?1.5:1)));let coast=Math.pow(2.44,perk('flywheelMastery')/3);speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15)/coast);releaseFlywheel(dt,target,space||drag!==null);
   let rotation=speed*dt+manualPending;manualPending=0;let previousAngle=angle;angle+=rotation;
   let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1)*(expansionTime>0?1.6:1));
