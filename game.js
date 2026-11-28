@@ -263,7 +263,7 @@ function resetRun(meta){
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
-function showRecord(){let record=S.meta.records.at(-1);$('#endingRecord').textContent=record?`分店 ${record.branch} · 营业 ${Math.floor(record.seconds/60)} 分 ${Math.floor(record.seconds%60)} 秒 · 升级 ${record.upgrades} 次 · 甩飞 ${fmt(record.flung)} 人 · 最高连击 ${fmt(record.combo||0)} · 获得 1 加盟点`:'已经接待 82 亿人。'}
+function showRecord(){let record=S.meta.records.at(-1);$('#endingRecord').textContent=record?`分店 ${record.branch} · 营业 ${Math.floor(record.seconds/60)} 分 ${Math.floor(record.seconds%60)} 秒 · 升级 ${record.upgrades} 次 · 甩飞 ${fmt(record.flung)} 人 · 最高连击 ${fmt(record.combo||0)} · 获得 1 加盟点`:'已经接待 82 亿人。';try{draw();$('#endingPhoto').src=$('#scene').toDataURL('image/png')}catch{$('#endingPhoto').removeAttribute('src')}}
 function openBranch(){paused=true;clearManualInput();$('#endingModal').classList.remove('open');$('#modal').classList.remove('open');$('#branchModal').classList.add('open');selectedSite='seaside';renderBranch()}
 function renderBranch(){
  $('#branchPoints').textContent=`可用加盟点：${S.meta.points} · 已完成分店：${S.meta.records.length}`;
