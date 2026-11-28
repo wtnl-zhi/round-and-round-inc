@@ -710,13 +710,52 @@ function drawWaitingCrowd(x,y,r){
  drawFlow(x,y,r,EXIT,S.total,true,7319);
 }
 
+function smoothstep01(value){let t=Math.max(0,Math.min(1,value));return t*t*(3-2*t)}
+function seasideWaveSample(x,seconds,width,height){
+ let phase=((seconds/18)%1+1)%1;
+ let cycle=phase*Math.PI*2;
+ let runup=(1-Math.cos(cycle))*.5;
+ let base=height*.095,range=height*.155;
+ let edgeWiggle=Math.sin(x*.014+cycle*.65)*height*.009;
+ let front=base+range*runup+edgeWiggle;
+ let retreat=phase>.5?(phase-.5)*2:0;
+ let wetFade=1-smoothstep01((retreat-.55)/.45);
+ let wetDepth=range*(1-runup)*smoothstep01(retreat/.12)*wetFade;
+ return {front,wet:wetDepth};
+}
+function drawSeasideTide(width,height){
+ let samples=[],step=Math.max(8,Math.min(18,width/70));
+ for(let x=0;x<width;x+=step)samples.push({x,...seasideWaveSample(x,time,width,height)});
+ samples.push({x:width,...seasideWaveSample(width,time,width,height)});
+ const strokeProfile=(offset,phase)=>{
+  ctx.beginPath();
+  samples.forEach((sample,index)=>{
+   let y=Math.max(2,sample.front-offset+Math.sin(sample.x*.018+time*.6+phase)*3.4);
+   if(index===0)ctx.moveTo(sample.x,y);else ctx.lineTo(sample.x,y);
+  });
+  ctx.stroke();
+ };
+ // Pale water has a moving shoreline, so the upper beach is visibly covered
+ // on a run-up instead of showing only detached decorative ripples.
+ ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(width,0);ctx.lineTo(width,samples[samples.length-1].front);
+ for(let index=samples.length-1;index>=0;index--)ctx.lineTo(samples[index].x,samples[index].front);
+ ctx.closePath();ctx.fillStyle='#f8f8f8';ctx.fill();
+ ctx.strokeStyle='#dedede';ctx.lineWidth=1.35;
+ for(let ripple=0;ripple<4;ripple++)strokeProfile(14+ripple*16,ripple*.9);
+ // The recently washed strip stays darker than dry sand while the wave pulls back.
+ ctx.beginPath();samples.forEach((sample,index)=>{let p={x:sample.x,y:sample.front};if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y)});
+ for(let index=samples.length-1;index>=0;index--){let sample=samples[index];ctx.lineTo(sample.x,sample.front+sample.wet)}
+ ctx.closePath();ctx.fillStyle='#ececec';ctx.fill();
+ ctx.strokeStyle='#cfcfcf';ctx.lineWidth=1.2;strokeProfile(0,0);
+}
+
 function draw(){
  let {w,h,x,y,r}=geo(), stage=buildingStage(),detail=buildingStages.indexOf(stage),slope=.45;
  ctx.clearRect(0,0,w,h);
  let jolt=groundShake*3;ctx.save();ctx.translate(Math.sin(time*93)*jolt,Math.cos(time*81)*jolt*.35);
  // Each branch has its own quiet monochrome environment.
  if(S.meta.site==='seaside'){
-  ctx.strokeStyle='#ddd';ctx.lineWidth=1.5;for(let j=0;j<5;j++){ctx.beginPath();for(let px=0;px<w;px+=12){let py=h*.1+j*18+Math.sin(px*.018+time*.6+j)*4;if(px===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)}ctx.stroke()}
+  drawSeasideTide(w,h);
  }else if(S.meta.site==='airport'){
   ctx.strokeStyle='#ddd';ctx.lineWidth=2;ctx.setLineDash([16,18]);line(0,h*.12,w,h*.12,2,'#ddd');ctx.setLineDash([]);line(0,h*.07,w,h*.07,1,'#ddd');
  }else if(S.meta.site==='luxury'){
