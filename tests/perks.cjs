@@ -1,0 +1,33 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const page=await browser.newPage({viewport:{width:1366,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
+ const workshop=await page.evaluate(()=>{S.meta.energy=1e9;openWorkshop();return [...document.querySelectorAll('.perk-category')].map(c=>({title:c.querySelector('h3').innerText,count:c.querySelectorAll('[data-perk]').length}))});
+ assert.deepEqual(workshop.map(x=>x.title),['开业','曲柄','规模','总部']);assert.deepEqual(workshop.map(x=>x.count),[6,7,5,4]);
+ const desktopLayout=await page.locator('#perks').evaluate(e=>getComputedStyle(e).gridTemplateColumns);assert.equal(desktopLayout.split(' ').length,4);
+ await page.setViewportSize({width:390,height:844});const mobileLayout=await page.evaluate(()=>({panel:document.querySelector('#workshopModal .panel').getBoundingClientRect().toJSON(),columns:getComputedStyle(document.querySelector('#perks')).gridTemplateColumns}));assert(mobileLayout.panel.width<=390&&mobileLayout.panel.height<=844);assert.equal(mobileLayout.columns.split(' ').length,1);
+ await page.setViewportSize({width:1366,height:900});
+ await page.evaluate(()=>{$('#workshopModal').classList.remove('open');paused=false});
+ const start=await page.evaluate(()=>{const meta={...S.meta,energy:0,perks:{opening:3,regulars:1,gearbox:1,spareMotor:1,flywheel:1}};resetRun(meta);return {money:S.money,promotion:S.promotion,gear:S.gear,auto:S.auto,flywheel:S.flywheel}});
+ assert.deepEqual(start,{money:2500,promotion:2,gear:3,auto:1,flywheel:1},'opening perks set actual starting equipment');
+ const value=await page.evaluate(()=>{
+  S.meta.perks={feeNegotiation:3,crank:3};S.meta.site='main';S.fee=0;S.rebirth=0;S.research=0;S.money=0;S.total=0;manualCranking=true;awardAdmission(1);let cranked=S.money;
+  S.meta.perks={vipInvitations:1};S.money=0;S.total=0;manualCranking=false;awardAdmission(3,{special:'idol'});let vip=S.money;
+  S.meta.perks={comboBoost:3};flingTimer=2;fling=500;let combo=comboBonus();
+  S.meta.perks={groupAdmission:3};S.group=0;queue=800000;people=[];specialQueue=[];spawnVisitor();let group=people[0].weight;
+  S.meta.perks={patentRoyalties:3};S.total=1000;let energy=rewardEnergy();
+  S.meta.perks={};S.door=14;let door=geo().r;S.meta.perks.expansionPermit=1;let expanded=geo().r;
+  S.meta.perks={prizeDraw:1};S.prizeTickets=0;S.prizeClock=0;advancePermanentPerks(241);let tickets=S.prizeTickets;
+  S.money=0;rate=10;S.prizeTickets=1;Math.random=()=>0;drawPrize();let draw=S.money;
+  S.meta.perks={deliveryContract:1};S.money=0;rate=12;manualCranking=true;speed=9;S.deliveryClock=299;S.deliveryFast=299;advancePermanentPerks(1);let delivery=S.money;
+  return {cranked,vip,combo,group,energy,door,expanded,tickets,draw,delivery};
+ });
+ assert(Math.abs(value.cranked-3.726)<1e-8,JSON.stringify(value));assert.equal(value.vip,3*3.38);assert(Math.abs(value.combo-.9)<1e-9);assert.equal(value.group,10000);assert.equal(value.energy,2);assert(value.expanded>value.door);assert.equal(value.tickets,1);assert.equal(value.draw,250);assert.equal(value.delivery,240);
+ await page.evaluate(()=>{paused=false;S.meta.perks={adminTeam:1};S.money=100;S.promotion=0;S.upgradesBought=0;renderUI()});await page.keyboard.press('c');assert.equal(await page.evaluate(()=>S.promotion),1,'C buys the cheapest available upgrade');
+ const bus=await page.evaluate(()=>{S.meta.perks={busRoutes:3};S.bus=1;vehicles=[];transportClock=0;let now=performance.now();for(let i=0;i<160;i++){now+=50;tick(now)}return {count:vehicles.length,passengers:vehicles[0]?.passengers}});
+ assert.equal(bus.count,1,'bus route perk shortens the arrival interval');assert(Math.abs(bus.passengers-51.775)<1e-7,'bus route perk raises passengers by 107%');
+ await page.evaluate(()=>{S.meta.perks={bulkApproval:1};S.money=1000;S.gear=0;renderUI()});let gear=page.locator('[data-id=gear]'),rect=await gear.boundingBox();await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await page.mouse.down();await page.waitForTimeout(700);await page.mouse.up();assert(await page.evaluate(()=>S.gear)>=2,'holding an upgrade button buys repeatedly');
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: four rebirth categories, opening equipment, perk effects, timed rewards and Admin Team');
+})().catch(e=>{console.error(e);process.exit(1)});

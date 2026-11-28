@@ -16,16 +16,17 @@ try{
 }catch(_){}
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch(_){}}
 
-const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,train:0,plane:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,ended:false};
+const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,train:0,plane:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,deliveryClock:0,deliveryFast:0,research:0,ended:false};
 let S = {...defaults};
 try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(old.money)) S={...S,...old}; } catch (_) {}
 // Older saves used `rebirth` as an automatic income bonus. Retain that bonus and
 // offer the same amount as spendable energy once, without migrating it again.
 if(!S.meta) S.meta={energy:S.rebirth||0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0};
 S.meta={energy:0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0,...S.meta};
+S.meta.totalAdmitted=Number.isFinite(S.meta.totalAdmitted)?S.meta.totalAdmitted:S.total;
 S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||0;S.flungTotal=Number(S.flungTotal)||0;S.bestCombo=Number(S.bestCombo)||0;
 
-let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false;
+let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0;
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], spawnCredit=0, time=0, transportClock=0;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, balloons=[], balloonClock=0;
 const upgrades=[
@@ -37,7 +38,8 @@ const upgrades=[
  {id:'door',key:'5',name:'扩大门',icon:'⛶',base:65,scale:1.8,desc:'扩大容量'},
  {id:'blade',key:'6',name:'更换叶片',icon:'✣',base:100,scale:2,desc:'更换叶片形状'},
  {id:'fee',key:'7',name:'入场费',icon:'▣',base:25,scale:1.65,desc:'提高收入'},
- {id:'group',key:'8',name:'团体入场',icon:'★',base:150,scale:1.9,desc:'增加接待人数'}
+ {id:'group',key:'8',name:'团体入场',icon:'★',base:150,scale:1.9,desc:'增加接待人数'},
+ {id:'research',name:'流体研究',icon:'▽',base:2500,scale:1.8,desc:'研究旋转门的一般解'}
 ];
 const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?(n/1000).toFixed(1)+'K':Math.floor(n).toLocaleString('zh-CN');
 const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id]));
@@ -54,16 +56,23 @@ function renderUI(){
  $('#branchLabel').textContent=(S.meta.branch===1?'总店':'第 '+S.meta.branch+' 家分店')+' · '+(S.meta.site==='main'?buildingStage().name:({seaside:'海滨',luxury:'精品店',airport:'机场'}[S.meta.site]||buildingStage().name));
  $('#money').textContent=fmt(S.money); $('#total').textContent=fmt(S.total); $('#rate').textContent=fmt(rate);
  $('#percent').textContent=(S.total/HUMANITY*100).toFixed(6);
- $('#toolbar').innerHTML=upgrades.map((u,i)=>{
+ $('#toolbar').innerHTML=upgrades.filter(u=>u.id!=='research'||perk('flowLab')).map((u,i)=>{
   let reb=u.id==='rebirth', routeMenu=u.id==='promotion'&&S.promotion>=3, c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u), can=reb?true:(routeMenu||S.money>=c);
   return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" title="${u.desc} · 等级 ${S[u.id]}" ${can?'':'disabled'} aria-label="${u.name}">${u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
  }).join('');
- document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>buy(b.dataset.id));
+ document.querySelectorAll('[data-id]').forEach(b=>{
+  const id=b.dataset.id;
+  b.onclick=()=>{if(!bulkRepeat)buy(id);bulkRepeat=false};
+  b.onpointerdown=()=>{if(!perk('bulkApproval'))return;clearBulkBuy();bulkRepeat=false;bulkDelay=setTimeout(()=>{bulkRepeat=true;bulkInterval=setInterval(()=>buy(id),130)},380)};
+ });
  let active=[];if(rushTime>0)active.push('客流高峰 '+Math.ceil(rushTime)+'秒');if(festivalTime>0)active.push('节庆票价 +50% '+Math.ceil(festivalTime)+'秒');
  if(S.gulpTime>0)active.push('吸客 '+Math.ceil(S.gulpTime)+'秒');
- let mechanics=$('#mechanics');mechanics.hidden=!(S.flywheel>0||perk('gulp'));
+ let mechanics=$('#mechanics');mechanics.hidden=!(S.flywheel>0||perk('gulp')||perk('prizeDraw'));
  $('#flywheelRow').hidden=!S.flywheel;$('#flywheelFill').style.width=(flywheelCapacity()?Math.min(100,S.flywheelStored/flywheelCapacity()*100):0)+'%';
  $('#gulpRow').hidden=!perk('gulp');$('#gulpFill').style.width=Math.min(100,S.gulpProgress/8*100)+'%';$('#gulpText').textContent=S.gulpTime>0?'吸客中 '+Math.ceil(S.gulpTime)+'秒':Math.floor(S.gulpProgress*100/8)+'%';
+ $('#prizeRow').hidden=!perk('prizeDraw');$('#prizeDraw').textContent='🎟 '+S.prizeTickets+'/3 · 抽奖';$('#prizeDraw').disabled=S.prizeTickets<=0;
+ $('#prizeDraw').onclick=drawPrize;
+ if($('#researchRow'))$('#researchRow').hidden=!perk('flowLab');
  let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display=(S.total>0||active.length||flingTimer>0)?'none':'block';
  $('#combo').style.display=flingTimer>0?'block':'none'; $('#combo').innerHTML='甩飞 × '+fmt(fling)+' <small>+'+Math.round(comboBonus()*100)+'%</small>';
 }
@@ -76,11 +85,17 @@ function buy(id){
  }
  save(); renderUI();
 }
+function clearBulkBuy(){clearTimeout(bulkDelay);clearInterval(bulkInterval);bulkDelay=0;bulkInterval=0;if(bulkRepeat)setTimeout(()=>bulkRepeat=false,0)}
+addEventListener('pointerup',clearBulkBuy);addEventListener('pointercancel',clearBulkBuy);addEventListener('blur',clearBulkBuy);
+function buyCheapest(){
+ let candidates=upgrades.filter(u=>u.id!=='rebirth'&&u.id!=='research'&&!(u.id==='promotion'&&S.promotion>=3)).map(u=>({u,c:price(u)})).filter(v=>S.money>=v.c).sort((a,b)=>a.c-b.c);
+ if(candidates.length){buy(candidates[0].u.id);say('行政团队：已购买 '+candidates[0].u.name)}else say('行政团队：目前没有可购买的升级');
+}
 function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',resize); resize();
 function geo(){
- let w=innerWidth,h=innerHeight, r=Math.min(w*.16,h*.29,310)*(1+Math.min(S.door,12)*.04);
- if(w<700)r=Math.min(w*.26,h*.17)*(1+Math.min(S.door,10)*.025);
+ let w=innerWidth,h=innerHeight,cap=12+(perk('expansionPermit')?4:0),r=Math.min(w*.16,h*.29,310)*(1+Math.min(S.door,cap)*.04);
+ if(w<700)r=Math.min(w*.26,h*.17)*(1+Math.min(S.door,cap)*.025);
  r*=settings.zoom;return {w,h,x:w*.5,y:h*.47,r};
 }
 function pos(e){let g=geo();return {a:Math.atan2((e.clientY-g.y)/.58,e.clientX-g.x),d:Math.hypot(e.clientX-g.x,(e.clientY-g.y)/.58)}}
@@ -89,12 +104,12 @@ canvas.onpointermove=e=>{
  if(drag===null||paused)return;
  pointerPos={x:e.clientX,y:e.clientY};let p=pos(e),d=p.a-drag;if(d>Math.PI)d-=Math.PI*2;if(d< -Math.PI)d+=Math.PI*2;
  // Forward strokes drive the flywheel, backward strokes brake it.
- if(d>0)speed=Math.min(16,speed+d*(1.8+S.gear*.2)*manualMultiplier()); else speed=Math.max(0,speed+d*(1.8+S.gear*.2));
+ if(d>0)speed=Math.min(manualSpeedCap(),speed+d*(1.8+S.gear*.2)*manualMultiplier()); else speed=Math.max(0,speed+d*(1.8+S.gear*.2));
  if(Math.abs(d)>.005)sinceDragMove=0;if(d>0){manualPending=Math.min(1.2,manualPending+d*.35);registerManualWork(d)}drag=p.a;
 };
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;pointerPos=null;sinceDragMove=0};
 canvas.addEventListener('wheel',e=>{if(paused||drag!==null)return;e.preventDefault();settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+(e.deltaY<0?.05:-.05))*20)/20));saveSettings();draw()}, {passive:false});
-addEventListener('keydown',e=>{if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}});
+addEventListener('keydown',e=>{if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(e.key.toLowerCase()==='c'&&perk('adminTeam'))buyCheapest();if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}});
 addEventListener('keyup',e=>{if(e.code==='Space')space=false});
 addEventListener('blur',()=>{space=false;drag=null;pointerPos=null;sinceDragMove=0});
 const routes=[{id:'promotion',name:'步行访客',base:10,scale:1.55},{id:'bus',name:'公交车',base:150,scale:1.8},{id:'train',name:'列车',base:1500,scale:2},{id:'plane',name:'飞机',base:15000,scale:2.2}];
@@ -126,17 +141,31 @@ $('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.va
 $('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if([60,120,180,300,480,800].includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
 
+const perkCategories=[['opening','开业'],['crank','曲柄'],['scale','规模'],['office','总部']];
+const perkIcons={opening:'◉',regulars:'◖',gearbox:'⚙',spareMotor:'ϟ',flywheel:'◉',feeNegotiation:'▣',crank:'↻',comboBoost:'★',breathing:'Ⅱ',flywheelMastery:'◉',speedingLicense:'✣',prizeDraw:'◉',gulp:'♙',groupAdmission:'♟',busRoutes:'›',vipInvitations:'♛',expansionPermit:'⛶',flowLab:'▽',bulkApproval:'‹',adminTeam:'✓',patentRoyalties:'◉',deliveryContract:'⚒'};
 const perkDefs=[
- {id:'opening',name:'开张基金',desc:'每次开业时增加启动资金',base:2},
- {id:'crank',name:'手动曲柄',desc:'手动旋转更有力',base:3},
- {id:'motor',name:'自动驱动',desc:'自动驱动速度提高',base:4},
- {id:'regulars',name:'常客',desc:'步行访客增加',base:3},
- {id:'fees',name:'票务团队',desc:'每位访客收入提高',base:4},
- {id:'capacity',name:'接待规模',desc:'旋转门吞吐量提高',base:5},
- {id:'combo',name:'连击强化',desc:'提高甩飞连击的收入加成上限',base:8,max:5},
- {id:'breathing',name:'连击缓冲',desc:'延长甩飞连击的保持时间',base:6,max:3},
- {id:'flywheel',name:'飞轮仓库',desc:'开业时自带一级飞轮',base:6,max:1},
- {id:'gulp',name:'吸客装置',desc:'手动转动八圈后吸引访客 25 秒',base:20,max:1}
+ {id:'opening',category:'opening',name:'开张基金',desc:'重新开业时获得启动资金',base:2,max:5},
+ {id:'regulars',category:'opening',name:'常客',desc:'开业时宣传升至 Lv.2',base:3,max:1},
+ {id:'gearbox',category:'opening',name:'旧齿轮箱',desc:'开业时齿轮升至 Lv.3',base:4,max:1},
+ {id:'spareMotor',category:'opening',name:'备用马达',desc:'开业时自动驱动升至 Lv.1',base:4,max:1},
+ {id:'flywheel',category:'opening',name:'飞轮仓库',desc:'开业时自带 Lv.1 飞轮',base:6,max:1},
+ {id:'feeNegotiation',category:'opening',name:'票价谈判',desc:'入场费乘数提升',base:9,max:10},
+ {id:'crank',category:'crank',name:'手摇大师',desc:'手动转门时入场费提高；Lv.3 +80%',base:3,max:10},
+ {id:'comboBoost',category:'crank',name:'甩飞连击',desc:'连击收入加成上限提高；Lv.3 +40%',base:5,max:5},
+ {id:'breathing',category:'crank',name:'喘息空间',desc:'连击持续时间延长；每级 +0.3 秒',base:6,max:3},
+ {id:'flywheelMastery',category:'crank',name:'飞轮精通',desc:'松手后的滑行时间延长；Lv.3 ×2.44',base:6,max:4},
+ {id:'speedingLicense',category:'crank',name:'超速许可',desc:'手动转门最高速度提高至自动上限的 130%',base:8,max:1},
+ {id:'prizeDraw',category:'crank',name:'开业抽奖',desc:'每 4 分钟得一张票，最多 3 张；可抽 25 分钟收入',base:12,max:1},
+ {id:'gulp',category:'crank',name:'吸客装置',desc:'手动转动八圈后吸引访客 25 秒',base:20,max:1},
+ {id:'groupAdmission',category:'scale',name:'团体入场',desc:'每个小人代表更多访客；Lv.3 = 10,000 人',base:4000,max:5},
+ {id:'busRoutes',category:'scale',name:'公交线路',desc:'公交间隔缩短；乘客增加',base:60,max:5},
+ {id:'vipInvitations',category:'scale',name:'贵宾邀请',desc:'偶像等特殊访客收入 ×3.38，并按 3 人入场',base:120,max:1},
+ {id:'expansionPermit',category:'scale',name:'扩建许可',desc:'门店扩建上限 +4 级',base:180,max:1},
+ {id:'flowLab',category:'scale',name:'流体实验室',desc:'解锁本轮的一般解流体研究',base:240,max:1},
+ {id:'bulkApproval',category:'office',name:'批量审批',desc:'按住升级按钮即可连续购买',base:100,max:1},
+ {id:'adminTeam',category:'office',name:'行政团队',desc:'按 C 自动购买可买到的最低价升级',base:140,max:1},
+ {id:'patentRoyalties',category:'office',name:'专利版税',desc:'重新开业获得的旋转能量增加 40%',base:270,max:5},
+ {id:'deliveryContract',category:'office',name:'大型配送合同',desc:'每 5 分钟发放 5 分钟收入；快速转门可获最高 ×4 小费',base:300,max:1}
 ];
 const contractDefs=[
  {id:'handsOn',name:'亲力亲为',desc:'手动旋转更有力'},
@@ -155,18 +184,18 @@ function perk(id){return S.meta.perks[id]||0}
 function contract(id){return S.meta.contracts[id]?.enabled?1:0}
 function manualMultiplier(){return (1+perk('crank')*.2)*(1+contract('handsOn')*.25)}
 function autoMultiplier(){return (1+perk('motor')*.2)*(1+contract('handsOff')*.25)}
-function rewardEnergy(){return Math.floor(Math.sqrt(S.total/1000))}
+function rewardEnergy(){return Math.floor(Math.sqrt(S.total/1000)*(1+.4*perk('patentRoyalties')))}
 function openWorkshop(){paused=true;clearManualInput();$('#workshopModal').classList.add('open');renderWorkshop()}
 function renderWorkshop(){
- let reward=rewardEnergy();$('#workshopSummary').textContent=`旋转能量：${fmt(S.meta.energy)}　·　本轮可获得：${fmt(reward)}`;
- $('#perks').innerHTML=perkDefs.map(p=>{let level=perk(p.id),cost=p.base*Math.pow(2,level),maxed=level>=(p.max??Infinity);return `<button data-perk="${p.id}" ${S.meta.energy<cost||maxed?'disabled':''}>${p.name} · Lv.${level}<small>${p.desc} · ${maxed?'已满级':fmt(cost)+' 能量'}</small></button>`}).join('');
+ let reward=rewardEnergy();$('#workshopSummary').textContent=`◉ ${fmt(S.meta.energy)}　旋转能量 · 本轮可获得 +${fmt(reward)}`;$('#workshopStats').textContent=`重开 ${S.meta.reopens} 次 · 累计接待 ${fmt(S.meta.totalAdmitted)}`;
+ $('#perks').innerHTML=perkCategories.map(([category,label])=>`<section class="perk-category"><h3>${label}</h3>${perkDefs.filter(p=>p.category===category).map(p=>{let level=perk(p.id),cost=p.base*Math.pow(2,level),maxed=level>=(p.max??Infinity);return `<button data-perk="${p.id}" ${S.meta.energy<cost||maxed?'disabled':''}><span class="perk-icon">${perkIcons[p.id]||'◉'}</span><span class="perk-copy"><b>${p.name} · Lv.${level}</b><small>${p.desc} · ${maxed?'已满级':fmt(cost)+' 能量'}</small></span></button>`}).join('')}</section>`).join('');
  document.querySelectorAll('[data-perk]').forEach(b=>b.onclick=()=>{let p=perkDefs.find(x=>x.id===b.dataset.perk),cost=p.base*Math.pow(2,perk(p.id));if(S.meta.energy>=cost&&perk(p.id)<(p.max??Infinity)){S.meta.energy-=cost;S.meta.perks[p.id]=perk(p.id)+1;save();renderWorkshop()}});
  $('#reopen').disabled=reward<1;$('#reopen').textContent=`重新开业 · +${fmt(reward)} 能量`;
 }
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
- S.money=perk('opening')*50+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');
- queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];spawnCredit=0;particles=[];transportClock=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;balloons=[];balloonClock=0;
+ S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;S.promotion=perk('regulars')?2:0;
+ queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];spawnCredit=0;particles=[];transportClock=0;S.prizeTickets=0;S.prizeClock=0;S.deliveryClock=0;S.deliveryFast=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;balloons=[];balloonClock=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
@@ -315,9 +344,10 @@ function draw(){
 }
 function admit(n){n=Math.min(Math.floor(queue),n);if(n<=0)return;queue-=n;awardAdmission(n)}
 function awardAdmission(n,visitor=null){
- if(!S.ended)n=Math.min(n,Math.max(0,HUMANITY-S.total));if(n<=0)return;S.total+=n;
+ if(!S.ended)n=Math.min(n,Math.max(0,HUMANITY-S.total));if(n<=0)return;S.total+=n;S.meta.totalAdmitted+=n;
  let siteBonus=S.meta.site==='luxury'?1.8:S.meta.site==='airport'?1.5:1;
- let income=n*(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*siteBonus*(festivalTime>0?1.5:1)*(1+comboBonus());
+ let researchBonus=1+Math.min(2,S.research*.12),feeNegotiation=Math.pow(2.07,perk('feeNegotiation')/3),crankBonus=manualCranking?Math.pow(1.8,perk('crank')/3):1,vipBonus=visitor?.special==='idol'&&perk('vipInvitations')?3.38:1;
+ let income=n*(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*feeNegotiation*crankBonus*vipBonus*researchBonus*siteBonus*(festivalTime>0?1.5:1)*(1+comboBonus());
  if(visitor?.special==='courier'&&visitor.remaining>0){let tip=Math.max(20,(1+S.fee)*10);income+=tip;say('快递准时送达！小费 +'+fmt(tip))}
  S.money+=income;
  let g=geo();if(Math.random()<.45)particles.push({x:g.x+(Math.random()-.5)*g.r,y:g.y-g.r*.45,text:'+'+fmt(income),life:1});
@@ -332,9 +362,9 @@ function normalizeAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function openingAngle(p,dir){return Math.abs(normalizeAngle(Math.atan2(p.y,p.x)-Math.atan2(dir.y,dir.x)))<.38}
 function spawnVisitor(){
  if(queue<1||people.length>=settings.crowdLimit)return false;
- let group=Math.pow(2,Math.min(S.group,20));
+ let group=Math.pow(2,Math.min(S.group,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3)));
  let special=specialQueue.shift()||null,source=special?null:arrivalSources[0];
- let weight=special?1:Math.min(Math.floor(queue),Math.max(1,Math.ceil(queue/80)),group,source?source.remaining:Infinity);
+ let weight=special?(special.type==='idol'&&perk('vipInvitations')?3:1):Math.min(Math.floor(queue),Math.max(group,Math.ceil(queue/80)),group,source?source.remaining:Infinity);
  queue-=weight;if(source){source.remaining-=weight;if(source.remaining<=0)arrivalSources.shift()}
  let lane=(Math.random()-.5)*.35,dist=1.5+Math.random()*.9;
  let x=source?source.x+(Math.random()-.5)*.25:ENTRY.x*dist+ENTRY.y*lane;
@@ -491,19 +521,29 @@ function advanceVehicles(dt){
 }
 function comboBonus(){
  if(flingTimer<=0)return 0;
- let cap=.5+Math.min(5,perk('combo'))*.1,site=S.meta.site==='airport'?1.5:1;
+ let cap=.5+Math.min(5,perk('combo'))*.1+perk('comboBoost')*(.4/3),site=S.meta.site==='airport'?1.5:1;
  return Math.min(1,fling/500)*cap*site;
 }
 
 // Manual effort charges the flywheel and, if unlocked, the eight-turn intake.
 function flywheelCapacity(){return Math.max(0,S.flywheel)*8}
+function manualSpeedCap(){return 10*(perk('speedingLicense')?1.3:1)}
+function drawPrize(){
+ if(S.prizeTickets<=0)return;
+ S.prizeTickets--;let jackpot=Math.random()<2/6,bonus=rate*(jackpot?25:1);
+ S.money+=bonus;save();renderUI();say(jackpot?'抽中头奖！收入 +'+fmt(bonus):'抽奖收入 +'+fmt(bonus));
+}
+function advancePermanentPerks(dt){
+ if(perk('prizeDraw')){S.prizeClock+=dt;while(S.prizeClock>=240){S.prizeClock-=240;S.prizeTickets=Math.min(3,S.prizeTickets+1);say('开业抽奖：获得一张抽奖券')}}
+ if(perk('deliveryContract')){S.deliveryClock+=dt;if(manualCranking&&speed>8)S.deliveryFast+=dt;if(S.deliveryClock>=300){S.deliveryClock-=300;let tip=1+3*Math.min(1,S.deliveryFast/300),bonus=rate*5*tip;S.money+=bonus;S.deliveryFast=0;say('大型配送合同：收入 +'+fmt(bonus))}}
+}
 function registerManualWork(radians){
  if(radians<=0)return;
  if(S.flywheel>0)S.flywheelStored=Math.min(flywheelCapacity(),S.flywheelStored+radians*.75);
  if(perk('gulp')&&S.gulpTime<=0){S.gulpProgress+=radians/(Math.PI*2);if(S.gulpProgress>=8){S.gulpProgress=0;S.gulpTime=25;say('吸客装置启动！入口加速吸引访客')}}
 }
 function applyManualHold(dt){
- let holdTop=16*(.6+.4*Math.min(S.gear/10,1));
+ let holdTop=manualSpeedCap()*(.6+.4*Math.min(S.gear/10,1));
  if(speed<holdTop)speed=Math.min(holdTop,speed+dt*(3+S.gear*.3)*manualMultiplier());
  // Assist charging is deliberately independent of gear level.
  registerManualWork(dt*Math.PI*2/6);
@@ -519,14 +559,17 @@ function tick(now){
  if(!paused){
   time+=dt;S.runSeconds+=dt;updateEvents(dt);S.gulpTime=Math.max(0,S.gulpTime-dt);
   if(drag!==null)sinceDragMove+=dt;let manualHold=space||(drag!==null&&sinceDragMove>.2);if(manualHold)applyManualHold(dt);
-  let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)));speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15));releaseFlywheel(dt,target,space||drag!==null);
+  let manualFrame=space||(drag!==null&&sinceDragMove>.2)||manualPending>0;
+  let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)));let coast=Math.pow(2.44,perk('flywheelMastery')/3);speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15)/coast);releaseFlywheel(dt,target,space||drag!==null);
   let rotation=speed*dt+manualPending;manualPending=0;let previousAngle=angle;angle+=rotation;
-  let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+perk('regulars')*.25)*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1));
-  transportClock+=dt;if(transportClock>=12){transportClock-=12;
-   let delay=0;for(let route of [{id:'bus',amount:25},{id:'train',amount:200},{id:'plane',amount:1500}])if(S[route.id]>0){let n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45));vehicles.push({type:route.id,t:-delay,passengers:n,unloaded:false});delay+=1.5}
+  let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1));
+  let busInterval=12*(1-.34*Math.min(1,perk('busRoutes')/3));transportClock+=dt;if(transportClock>=busInterval){transportClock-=busInterval;
+   let delay=0;for(let route of [{id:'bus',amount:25},{id:'train',amount:200},{id:'plane',amount:1500}])if(S[route.id]>0){let routeBonus=route.id==='bus'?1+.357*Math.min(perk('busRoutes'),3):1,n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45))*routeBonus;vehicles.push({type:route.id,t:-delay,passengers:n,unloaded:false});delay+=1.5}
   }
   advanceVehicles(dt);
+  manualCranking=manualFrame;
   if(dt>0)simulateCrowd(dt,previousAngle,rotation/dt);
+  if(dt>0)advancePermanentPerks(dt);
   particles=particles.filter(p=>p.life>0);for(let p of particles){p.y-=dt*25;p.life-=dt}
   if(flingTimer>0){flingTimer-=dt;if(flingTimer<=0)fling=0}
   ui+=dt;if(ui>.3){rate=(S.total-lastTotal)/ui*60;lastTotal=S.total;ui=0;renderUI()}draw();
