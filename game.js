@@ -11,7 +11,7 @@ try{
   settings.theme=saved.theme==='dark'?'dark':'light';
   if(Number.isFinite(saved.brightness))settings.brightness=Math.max(60,Math.min(100,saved.brightness));
   if(Number.isFinite(saved.zoom))settings.zoom=Math.max(.6,Math.min(1.4,saved.zoom));
-  if([60,120,180,300,480].includes(saved.crowdLimit))settings.crowdLimit=saved.crowdLimit;
+  if([60,120,180,300,480,800].includes(saved.crowdLimit))settings.crowdLimit=saved.crowdLimit;
  }
 }catch(_){}
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch(_){}}
@@ -123,7 +123,7 @@ $('#closeSettings').onclick=()=>{$('#settingsModal').classList.remove('open');$(
 $('#themeSelect').onchange=e=>{settings.theme=e.target.value==='dark'?'dark':'light';saveSettings();applySettings()};
 $('#brightness').oninput=e=>{settings.brightness=Math.max(60,Math.min(100,Number(e.target.value)));saveSettings();applySettings()};
 $('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.value)/100));saveSettings();applySettings()};
-$('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if([60,120,180,300,480].includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
+$('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if([60,120,180,300,480,800].includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
 
 const perkDefs=[
@@ -228,18 +228,22 @@ function drawStation(sx,sy,scale=1){
  for(let i=-29;i<34;i+=8)line(-37,i,37,i,1,'#999');line(-42,-34,-42,34,4);line(42,-34,42,34,4);
  ctx.fillStyle='#eee';ctx.fillRect(-42,-40,84,7);ctx.strokeRect(-42,-40,84,7);ctx.restore();
 }
-// Far-away visitors are an aggregate view of the waiting queue. As they
-// approach the door they become the individually simulated, colliding agents.
+// Distant crowds are aggregate sprites. Near-door visitors become individual
+// colliding agents while waiting and admitted populations remain visible on both sides.
 function crowdNoise(n){n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);return ((n^(n>>>16))>>>0)/4294967296}
-const distantCrowd=Array.from({length:8000},(_,i)=>({u:crowdNoise(i*2+1),v:crowdNoise(i*2+2),phase:crowdNoise(i+17000)*6.28}));
-function drawWaitingCrowd(x,y,r){
- let count=Math.min(distantCrowd.length,Math.floor(Math.max(0,queue-80)*.12));if(!count)return;
+const distantCrowd=Array.from({length:20000},(_,i)=>({u:crowdNoise(i*2+1),v:crowdNoise(i*2+2),phase:crowdNoise(i+17000)*6.28}));
+function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
+ let count=Math.min(distantCrowd.length,Math.floor(Math.max(0,population-80)*.12));if(!count)return;
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
-  let p=distantCrowd[i],flow=((p.u*4.8-time*.06+4800)%4.8)/4.8,along=1.6+flow*4.8,side=(p.v-.5)*(.6+flow*3.4);
-  let px=x+r*(ENTRY.x*along+ENTRY.y*side)+Math.sin(time*1.5+p.phase)*.6;
-  let py=y+r*.58*(ENTRY.y*along-ENTRY.x*side);
+  let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8,along=1.6+flow*4.8,side=(p.v-.5)*(.6+flow*3.4);
+  let px=x+r*(direction.x*along+direction.y*side)+Math.sin(time*1.5+p.phase)*.6;
+  let py=y+r*.58*(direction.y*along-direction.x*side);
   if(px>-3&&px<innerWidth+3&&py>-3&&py<innerHeight+3)ctx.fillRect(px,py,1.5,2.5);
  }
+}
+function drawWaitingCrowd(x,y,r){
+ drawCrowdFlow(x,y,r,ENTRY,queue,false);
+ drawCrowdFlow(x,y,r,EXIT,S.total,true,7319);
 }
 
 function draw(){
