@@ -13,6 +13,7 @@ jobs:
       - run: python3 -m http.server 8765 &
       - run: node tests/smoke.cjs
       - run: node tests/ui-fidelity.cjs
+      - run: node tests/mobile-toolbar.cjs
       - run: node tests/extended.cjs
       - run: node tests/physics.cjs
       - run: node tests/manual-crowd.cjs
