@@ -2,6 +2,20 @@
 const $ = s => document.querySelector(s);
 const canvas = $('#scene'), ctx = canvas.getContext('2d');
 const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
+const SETTINGS_KEY='rounddoor-settings-v1';
+const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:180};
+let settings={...settingDefaults};
+try{
+ const saved=JSON.parse(localStorage.getItem(SETTINGS_KEY));
+ if(saved&&typeof saved==='object'){
+  settings.theme=saved.theme==='dark'?'dark':'light';
+  if(Number.isFinite(saved.brightness))settings.brightness=Math.max(60,Math.min(100,saved.brightness));
+  if(Number.isFinite(saved.zoom))settings.zoom=Math.max(.6,Math.min(1.4,saved.zoom));
+  if([60,120,180,300,480].includes(saved.crowdLimit))settings.crowdLimit=saved.crowdLimit;
+ }
+}catch(_){}
+function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch(_){}}
+
 const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,train:0,plane:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,ended:false};
 let S = {...defaults};
 try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(old.money)) S={...S,...old}; } catch (_) {}
@@ -67,7 +81,7 @@ addEventListener('resize',resize); resize();
 function geo(){
  let w=innerWidth,h=innerHeight, r=Math.min(w*.18,h*.22,180)*(1+Math.min(S.door,12)*.04);
  if(w<700)r=Math.min(w*.26,h*.17)*(1+Math.min(S.door,10)*.025);
- return {w,h,x:w*.5,y:h*.47,r};
+ r*=settings.zoom;return {w,h,x:w*.5,y:h*.47,r};
 }
 function pos(e){let g=geo();return {a:Math.atan2((e.clientY-g.y)/.58,e.clientX-g.x),d:Math.hypot(e.clientX-g.x,(e.clientY-g.y)/.58)}}
 canvas.onpointerdown=e=>{if(paused)return;if(popBalloonAt(e.clientX,e.clientY))return;let p=pos(e);if(p.d<geo().r*1.3){drag=p.a;pointerPos={x:e.clientX,y:e.clientY};sinceDragMove=0;canvas.setPointerCapture(e.pointerId)}};
@@ -79,6 +93,7 @@ canvas.onpointermove=e=>{
  if(Math.abs(d)>.005)sinceDragMove=0;if(d>0){manualPending=Math.min(1.2,manualPending+d*.35);registerManualWork(d)}drag=p.a;
 };
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;pointerPos=null;sinceDragMove=0};
+canvas.addEventListener('wheel',e=>{if(paused||drag!==null)return;e.preventDefault();settings.zoom=Math.max(.6,Math.min(1.4,Math.round((settings.zoom+(e.deltaY<0?.05:-.05))*20)/20));saveSettings();draw()}, {passive:false});
 addEventListener('keydown',e=>{if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}});
 addEventListener('keyup',e=>{if(e.code==='Space')space=false});
 addEventListener('blur',()=>{space=false;drag=null;pointerPos=null;sinceDragMove=0});
@@ -97,6 +112,18 @@ $('#endless').onclick=()=>{paused=false;last=performance.now();$('#endingModal')
 $('#closeRoutes').onclick=()=>{paused=false;last=performance.now();$('#routesModal').classList.remove('open')};
 $('#pause').onclick=()=>{paused=true;clearManualInput();$('#pauseBranch').hidden=!S.meta.records.some(r=>r.branch===S.meta.branch);$('#modal').classList.add('open')};
 $('#resume').onclick=()=>{paused=false;last=performance.now();$('#modal').classList.remove('open')};
+function applySettings(){
+ document.body.style.filter=(settings.theme==='dark'?'invert(1) ':'')+'brightness('+(settings.brightness/100)+')';
+ $('#themeSelect').value=settings.theme;$('#brightness').value=settings.brightness;$('#brightnessValue').textContent=settings.brightness+'%';
+ $('#zoom').value=Math.round(settings.zoom*100);$('#zoomValue').textContent=Math.round(settings.zoom*100)+'%';$('#crowdLimit').value=String(settings.crowdLimit);
+ draw();
+}
+$('#settingsButton').onclick=()=>{$('#modal').classList.remove('open');$('#settingsModal').classList.add('open');applySettings()};
+$('#closeSettings').onclick=()=>{$('#settingsModal').classList.remove('open');$('#modal').classList.add('open')};
+$('#themeSelect').onchange=e=>{settings.theme=e.target.value==='dark'?'dark':'light';saveSettings();applySettings()};
+$('#brightness').oninput=e=>{settings.brightness=Math.max(60,Math.min(100,Number(e.target.value)));saveSettings();applySettings()};
+$('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.value)/100));saveSettings();applySettings()};
+$('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if([60,120,180,300,480].includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
 
 const perkDefs=[
@@ -286,7 +313,7 @@ const ENTRY={x:-.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
 function normalizeAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function openingAngle(p,dir){return Math.abs(normalizeAngle(Math.atan2(p.y,p.x)-Math.atan2(dir.y,dir.x)))<.38}
 function spawnVisitor(){
- if(queue<1||people.length>=180)return false;
+ if(queue<1||people.length>=settings.crowdLimit)return false;
  let group=Math.pow(2,Math.min(S.group,20));
  let special=specialQueue.shift()||null,source=special?null:arrivalSources[0];
  let weight=special?1:Math.min(Math.floor(queue),Math.max(1,Math.ceil(queue/80)),group,source?source.remaining:Infinity);
@@ -485,4 +512,4 @@ function tick(now){
  }
  requestAnimationFrame(tick);
 }
-setInterval(save,5000);renderUI();requestAnimationFrame(tick);
+setInterval(save,5000);renderUI();applySettings();requestAnimationFrame(tick);

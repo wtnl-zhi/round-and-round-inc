@@ -1,0 +1,28 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
+ const initialRadius=await page.evaluate(()=>geo().r);await page.locator('#pause').click();await page.locator('#settingsButton').click();assert(await page.locator('#settingsModal').isVisible());
+ const light=await page.screenshot();await page.selectOption('#themeSelect','dark');const dark=await page.screenshot();assert.notDeepEqual(dark,light,'dark theme changes the rendered appearance');assert.match(await page.locator('body').evaluate(e=>getComputedStyle(e).filter),/invert\(1\)/);
+ await page.locator('#brightness').fill('80');assert.equal(await page.locator('#brightnessValue').innerText(),'80%');
+ await page.locator('#zoom').fill('130');assert.equal(await page.locator('#zoomValue').innerText(),'130%');assert(Math.abs(await page.evaluate(()=>geo().r)-initialRadius*1.3)<1e-7);
+ await page.selectOption('#crowdLimit','60');let counts=await page.evaluate(()=>{queue=1000;people=[];specialQueue=[];arrivalSources=[];for(let i=0;i<250;i++)spawnVisitor();return people.length});assert.equal(counts,60,'limit caps new simulated visitors');
+ await page.selectOption('#crowdLimit','180');counts=await page.evaluate(()=>{for(let i=0;i<250;i++)spawnVisitor();return people.length});assert.equal(counts,180,'raising limit allows more visitors');
+ await page.selectOption('#crowdLimit','60');counts=await page.evaluate(()=>{for(let i=0;i<10;i++)spawnVisitor();return people.length});assert.equal(counts,180,'lowering limit does not delete existing people');
+ await page.locator('#closeSettings').click();await page.locator('#resume').click();let g=await page.evaluate(()=>geo());await page.mouse.move(g.x,g.y);await page.mouse.wheel(0,-100);
+ assert(Math.abs(await page.evaluate(()=>settings.zoom)-1.35)<1e-9,'wheel zooms game camera');await page.reload();
+ const saved=await page.evaluate(()=>({theme:settings.theme,brightness:settings.brightness,zoom:settings.zoom,cap:settings.crowdLimit,filter:getComputedStyle(document.body).filter}));
+ assert.equal(saved.theme,'dark');assert.equal(saved.brightness,80);assert.equal(saved.zoom,1.35);assert.equal(saved.cap,60);assert.match(saved.filter,/invert\(1\)/);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
+ await page.locator('#pause').click();await page.locator('#settingsButton').click();
+ for(const width of [280,320,360]){
+  await page.setViewportSize({width,height:568});
+  const mobile=await page.evaluate(()=>({width:innerWidth,buttons:[...document.querySelectorAll('#toolbar .item button')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right}}),panel:document.querySelector('#settingsModal .panel').getBoundingClientRect().toJSON()}));
+  assert(mobile.buttons.every((r,i)=>r.left>=0&&r.right<=mobile.width&&(!i||r.left>=mobile.buttons[i-1].right)),`compact toolbar buttons fit without overlap at ${width}px`);
+  assert(mobile.panel.width<=mobile.width&&mobile.panel.height<=568,`settings remain inside the viewport at ${width}px`);
+ }
+ assert.deepEqual(errors,[]);
+ await browser.close();console.log('PASS: dark theme, brightness, zoom, crowd limit, non-destructive lowering and persistence');
+})().catch(e=>{console.error(e);process.exit(1)});
