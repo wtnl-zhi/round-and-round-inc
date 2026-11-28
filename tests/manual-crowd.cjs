@@ -11,7 +11,9 @@ const assert=require('node:assert/strict');
  await page.mouse.move(g.x+r,g.y);await page.mouse.down();await page.mouse.move(g.x+Math.cos(.6)*r,g.y+Math.sin(.6)*r*.58);await page.mouse.up();
  assert(await page.evaluate(()=>manualPending)>0,'drag queues a physical door sweep');assert.equal(await page.evaluate(()=>angle),0,'drag does not skip collision simulation');
  await page.evaluate(()=>tick(last+16));const pushed=await page.evaluate(()=>people[0]);
- assert(pushed.collisions>0,'manual movement hits the visitor');assert(Math.hypot(pushed.x-.5,pushed.y-.15)>.05,'visitor is displaced by the dragged blade');
+ assert(pushed.collisions>0,'manual movement hits the visitor');assert(Number.isInteger(pushed.doorBlade),'manual movement leaves the visitor attached to the blade');assert(Math.hypot(pushed.x-.5,pushed.y-.15)>.02,'visitor is displaced by the dragged blade');
+ const continued=await page.evaluate(()=>{let before={x:people[0].x,y:people[0].y};simulateCrowd(.08,angle,2);return {before,after:{x:people[0].x,y:people[0].y},attached:Number.isInteger(people[0].doorBlade)}});
+ assert(continued.attached,'visitor remains attached during the next door movement');assert(Math.hypot(continued.after.x-continued.before.x,continued.after.y-continued.before.y)>.05,'door continues carrying the visitor after first contact');
  const separated=await page.evaluate(()=>{queue=0;people=[{state:'inside',x:.35,y:.35,weight:1,phase:0,turn:0,collisions:0},{state:'inside',x:.35,y:.35,weight:1,phase:1,turn:0,collisions:0}];simulateCrowd(.016,0,0);return Math.hypot(people[0].x-people[1].x,people[0].y-people[1].y)});
  assert(separated>.08,'overlapping visitors separate rather than occupying the same point');
  // Crowd separation must not shove a visitor through a stationary panel.

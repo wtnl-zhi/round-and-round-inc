@@ -84,7 +84,7 @@ if((S.routeRevision||0)<1){S.train=(S.train||0)+(S.subway||0);S.subway=0;for(let
 S.meta.totalAdmitted=Number.isFinite(S.meta.totalAdmitted)?S.meta.totalAdmitted:S.total;
 S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||0;S.flungTotal=Number(S.flungTotal)||0;S.bestCombo=Number(S.bestCombo)||0;
 
-let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0;
+let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
@@ -127,17 +127,23 @@ function renderUI(){
  $('#branchLabel').textContent=(S.meta.branch===1?'总店':'第 '+S.meta.branch+' 家分店')+' · '+(S.meta.site==='main'?buildingStage().name:({seaside:'海滨',luxury:'精品店',airport:'机场'}[S.meta.site]||buildingStage().name));
  $('#money').textContent=fmt(S.money); $('#total').textContent=fmt(S.total); $('#rate').textContent=fmt(rate);
  $('#percent').textContent=(S.total/HUMANITY*100).toFixed(6);
- $('#toolbar').innerHTML=upgrades.filter(u=>u.id!=='research'||perk('flowLab')).map((u,i)=>{
-  let reb=u.id==='rebirth', routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(), c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u), can=reb?true:(routeMenu||S.money>=c);
-  let skipped=perk('adminTeam')&&(S.meta.adminSkips||[]).includes(u.id),description=u.id==='blade'?'叶片：'+bladeShapeName():u.desc;
-  return `<div class="item ${reb?'rebirth':''}"><button data-id="${u.id}" class="${skipped?'admin-skipped':''}" title="${description} · 等级 ${S[u.id]}${skipped?' · 行政团队已跳过':''}" ${can?'':'disabled'} aria-label="${u.name}">${toolbarIcons[u.id]||u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="name">${u.name}</span><span class="cost">${reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c))}</span></div>`;
- }).join('');
- document.querySelectorAll('[data-id]').forEach(b=>{
-  const id=b.dataset.id;
-  b.onclick=()=>{if(!bulkRepeat)buy(id);bulkRepeat=false};
-  b.oncontextmenu=e=>{if(!perk('adminTeam'))return;e.preventDefault();let skips=new Set(S.meta.adminSkips||[]);if(skips.has(id))skips.delete(id);else skips.add(id);S.meta.adminSkips=[...skips];save();renderUI();say(skips.has(id)?'行政团队：已跳过 '+upgrades.find(u=>u.id===id)?.name:'行政团队：恢复购买 '+upgrades.find(u=>u.id===id)?.name)};
-  b.onpointerdown=()=>{if(!perk('bulkApproval'))return;clearBulkBuy();bulkRepeat=false;bulkDelay=setTimeout(()=>{bulkRepeat=true;bulkInterval=setInterval(()=>buy(id),130)},380)};
- });
+ const visibleUpgrades=upgrades.filter(u=>u.id!=='research'||perk('flowLab')),toolbar=$('#toolbar'),layoutKey=visibleUpgrades.map(u=>u.id).join('|');
+ if(layoutKey!==toolbarLayoutKey){
+  toolbar.innerHTML=visibleUpgrades.map(u=>`<div class="item ${u.id==='rebirth'?'rebirth':''}"><button data-id="${u.id}" aria-label="${u.name}">${toolbarIcons[u.id]||u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="name">${u.name}</span><span class="cost"></span></div>`).join('');
+  toolbarLayoutKey=layoutKey;
+  toolbar.querySelectorAll('[data-id]').forEach(b=>{
+   const id=b.dataset.id;
+   b.onclick=()=>{if(!bulkRepeat)buy(id);bulkRepeat=false};
+   b.oncontextmenu=e=>{if(!perk('adminTeam'))return;e.preventDefault();let skips=new Set(S.meta.adminSkips||[]);if(skips.has(id))skips.delete(id);else skips.add(id);S.meta.adminSkips=[...skips];save();renderUI();say(skips.has(id)?'行政团队：已跳过 '+upgrades.find(u=>u.id===id)?.name:'行政团队：恢复购买 '+upgrades.find(u=>u.id===id)?.name)};
+   b.onpointerdown=()=>{if(!perk('bulkApproval'))return;clearBulkBuy();bulkRepeat=false;bulkDelay=setTimeout(()=>{bulkRepeat=true;bulkInterval=setInterval(()=>buy(id),130)},380)};
+  });
+ }
+ for(let u of visibleUpgrades){
+  const b=toolbar.querySelector(`[data-id="${u.id}"]`),reb=u.id==='rebirth',routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(),c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u),can=reb?true:(routeMenu||S.money>=c);
+  const skipped=perk('adminTeam')&&(S.meta.adminSkips||[]).includes(u.id),description=u.id==='blade'?'叶片：'+bladeShapeName():u.desc;
+  b.disabled=!can;b.className=skipped?'admin-skipped':'';b.title=`${description} · 等级 ${S[u.id]}${skipped?' · 行政团队已跳过':''}`;b.setAttribute('aria-label',u.name);
+  b.parentElement.querySelector('.cost').textContent=reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c));
+ }
  let active=[];if(rushTime>0)active.push('客流高峰 '+Math.ceil(rushTime)+'秒');if(expansionTime>0)active.push('扩建庆典 +60% 来客 '+Math.ceil(expansionTime)+'秒');if(festivalTime>0)active.push('节庆票价 +50% '+Math.ceil(festivalTime)+'秒');if(repairTime>0)active.push('维修机器人 +50% 自动驱动 '+Math.ceil(repairTime)+'秒');
  if(S.gulpTime>0)active.push('吸客 '+Math.ceil(S.gulpTime)+'秒');
  let mechanics=$('#mechanics');mechanics.hidden=!(S.flywheel>0||perk('gulp')||perk('prizeDraw'));
@@ -645,7 +651,7 @@ function spawnVisitor(){
  return true;
 }
 function startFlying(p,omega){
- p.state='flying';p.flight=0;p.rot=0;
+ p.state='flying';p.flight=0;p.rot=0;delete p.doorBlade;delete p.doorLocalX;delete p.doorLocalY;delete p.exitReady;
  let rad=Math.hypot(p.x,p.y)||1;
  let entry=guestEntry(p);p.vx=-p.y/rad*(1.1+omega*.12)+entry.x*.4;p.vy=p.x/rad*(1.1+omega*.12)+entry.y*.4;
  if(p.suitcase){flyingSuitcases.push({x:p.x,y:p.y,vx:-p.vy*.7,vy:p.vx*.7-.35,rot:0,life:1.4});p.suitcase=false}
@@ -667,36 +673,51 @@ function simulateCrowd(dt,startAngle,omega){
     let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : 1.5)*sub*(S.gulpTime>0?2:1);
     if(d<=move){p.x=tx;p.y=ty;p.state='inside';p.turn=0}else{p.x+=dx/d*move;p.y+=dy/d*move}
    }else if(p.state==='inside'){
-    let ox=p.x,oy=p.y,tx=EXIT.x*1.18,ty=EXIT.y*1.18,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy)||1;
-    // Guests walk towards the exit only while the revolving door moves.
-    let pace=p.special==='giant' ? (manualCranking ? .72 : .28) : 1,walk=Math.min(.45,omega*.22)*sub*pace, radius0=Math.hypot(p.x,p.y)||1, outward=Math.min(.24,omega*.32)*sub*pace;
-    p.x+=dx/d*walk+p.x/radius0*outward;p.y+=dy/d*walk+p.y/radius0*outward;p.turn+=Math.abs(omega)*sub*pace;
-    let bodyRadius=p.bodyRadius||PERSON_RADIUS;
+    const bodyRadius=p.bodyRadius||PERSON_RADIUS,attached=Number.isInteger(p.doorBlade)&&p.doorBlade<count;
     let carried=false;
-    for(let blade of blades){
-     let {co,so,cn,sn}=blade;
-     let oldX=co*ox+so*oy,oldY=-so*ox+co*oy;
-     let localX=cn*p.x+sn*p.y,localY=-sn*p.x+cn*p.y;
-     let bladeContact=false;
-     for(let segment of shape){
-      let {ax,ay,ux,uy,len}=segment,collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS);
-      let oldSide=ux*(oldY-ay)-uy*(oldX-ax),newSide=ux*(localY-ay)-uy*(localX-ax);
-      let oldAlong=ux*(oldX-ax)+uy*(oldY-ay),along=ux*(localX-ax)+uy*(localY-ay);
-      if(Math.max(along,oldAlong)>-collisionRadius && Math.min(along,oldAlong)<len+collisionRadius && (oldSide*newSide<0||Math.abs(newSide)<collisionRadius)){
-       let side=oldSide>=0?1:-1,correction=side*collisionRadius-newSide;
-       localX+=-uy*correction;localY+=ux*correction;p.collisions++;carried=true;bladeContact=true;
-       if(omega>9&&Math.random()<sub*(omega-8)*.7*(p.special==='giant' ? .35 : 1)){p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;startFlying(p,omega);break}
+    if(attached){
+     // Once a leaf catches someone, keep their feet at the same point in the
+     // leaf's frame. This turns a one-frame shove into real revolving-door carry.
+     let theta=a1+p.doorBlade*Math.PI*2/count,co=Math.cos(theta),si=Math.sin(theta);
+     p.x=co*p.doorLocalX-si*p.doorLocalY;p.y=si*p.doorLocalX+co*p.doorLocalY;
+     let carryPace=p.special==='giant'?(manualCranking ? .72 : .28):1;p.turn+=Math.abs(a1-a0)*carryPace;carried=true;
+     if(Math.abs(omega)>9&&Math.random()<sub*(Math.abs(omega)-8)*.7*(p.special==='giant'?.35:1))startFlying(p,omega);
+    }else{
+     // Visitors wait in the compartment until a moving leaf physically catches
+     // their body; they cannot walk through the revolving panels on their own.
+     const ox=p.x,oy=p.y;
+     for(let i=0;i<blades.length;i++){
+      let {co,so,cn,sn}=blades[i],oldX=co*ox+so*oy,oldY=-so*ox+co*oy,localX=cn*ox+sn*oy,localY=-sn*ox+cn*oy,bladeContact=false;
+      for(let segment of shape){
+       let {ax,ay,ux,uy,len}=segment,collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS);
+       let oldSide=ux*(oldY-ay)-uy*(oldX-ax),newSide=ux*(localY-ay)-uy*(localX-ax);
+       let oldAlong=ux*(oldX-ax)+uy*(oldY-ay),along=ux*(localX-ax)+uy*(localY-ay);
+       if(Math.max(along,oldAlong)>-collisionRadius&&Math.min(along,oldAlong)<len+collisionRadius&&(oldSide*newSide<0||Math.abs(newSide)<collisionRadius)){
+        let side=oldSide>=0?1:-1,correction=side*collisionRadius-newSide;
+        localX+=-uy*correction;localY+=ux*correction;p.collisions++;bladeContact=true;
+       }
+      }
+      if(bladeContact){
+       p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;
+       // A stationary leaf blocks an overlapping body, but only a moving leaf
+       // can take ownership of it and carry it around the axle.
+       if(omega!==0){p.doorBlade=i;p.doorLocalX=localX;p.doorLocalY=localY;let carryPace=p.special==='giant'?(manualCranking ? .72 : .28):1;p.turn+=Math.abs(a1-a0)*carryPace;carried=true}
+       if(Math.abs(omega)>9&&Math.random()<sub*(Math.abs(omega)-8)*.7*(p.special==='giant'?.35:1))startFlying(p,omega);
+       break;
       }
      }
-     if(p.state==='inside'&&bladeContact){p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY}
-     if(p.state!=='inside')break;
     }
     if(p.state!=='inside')continue;
-    if(carried&&omega!==0){let px=p.x,py=p.y,r0=Math.hypot(px,py)||1,carry=omega>5?2.4:.55;if(p.special==='giant')carry*=manualCranking?1.05:.45;let travel=(a1-a0)*r0*carry;p.x=px-py/r0*travel;p.y=py+px/r0*travel}
     let radius=Math.hypot(p.x,p.y);
     let atExit=openingAngle(p,EXIT)&&p.turn>1.3;
+    if(carried&&atExit){delete p.doorBlade;delete p.doorLocalX;delete p.doorLocalY;p.exitReady=true;carried=false}
+    if(p.exitReady&&!carried){
+     let tx=EXIT.x*1.18,ty=EXIT.y*1.18,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy)||1;
+     let pace=p.special==='giant'?(manualCranking ? .72 : .28):1,walk=Math.min(.45,Math.abs(omega)*.22)*sub*pace,r0=Math.hypot(p.x,p.y)||1,outward=Math.min(.24,Math.abs(omega)*.32)*sub*pace;
+     p.x+=dx/d*walk+p.x/r0*outward;p.y+=dy/d*walk+p.y/r0*outward;radius=Math.hypot(p.x,p.y);
+    }
     if(radius>1.02&&atExit){p.state='exit';awardAdmission(p.weight,p);if(S.ended&&paused)return}
-    else if(radius>(atExit?1.02:.88)){let limit=atExit?1.02:.88;p.x*=limit/radius;p.y*=limit/radius}
+    else if(!carried&&radius>(atExit?1.02:.88)){let limit=atExit?1.02:.88;p.x*=limit/radius;p.y*=limit/radius}
    }else if(p.state==='exit'){
     p.x+=EXIT.x*sub*.9;p.y+=EXIT.y*sub*.9;if(Math.hypot(p.x,p.y)>3)p.state='done';
    }else if(p.state==='flying'){
@@ -724,7 +745,11 @@ function resolveVisitorContacts(finalAngle){
     let rp=p.bodyRadius||PERSON_RADIUS,rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d=Math.hypot(x,y),min=rp+rq;
     if(d>=min)continue;
     if(d<1e-6){let a=(i*2.399963)%6.283185;x=Math.cos(a);y=Math.sin(a);d=0}else{x/=d;y/=d}
-    let massP=rp*rp,massQ=rq*rq,penetration=min-d,moveP=penetration*massQ/(massP+massQ),moveQ=penetration*massP/(massP+massQ);p.x+=x*moveP;p.y+=y*moveP;q.x-=x*moveQ;q.y-=y*moveQ;
+    let penetration=min-d,pFixed=Number.isInteger(p.doorBlade),qFixed=Number.isInteger(q.doorBlade);
+    if(pFixed&&qFixed)continue;
+    if(pFixed){q.x-=x*penetration;q.y-=y*penetration}
+    else if(qFixed){p.x+=x*penetration;p.y+=y*penetration}
+    else{let massP=rp*rp,massQ=rq*rq,moveP=penetration*massQ/(massP+massQ),moveQ=penetration*massP/(massP+massQ);p.x+=x*moveP;p.y+=y*moveP;q.x-=x*moveQ;q.y-=y*moveQ}
    }
   }
   let key=gx+','+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(p);
@@ -733,6 +758,10 @@ function resolveVisitorContacts(finalAngle){
  const blades=Array.from({length:count},(_,i)=>{let a=finalAngle+i*Math.PI*2/count;return {c:Math.cos(a),s:Math.sin(a)}});
  for(let p of people){
   if(p.state!=='inside')continue;
+  if(Number.isInteger(p.doorBlade)){
+   let theta=finalAngle+p.doorBlade*Math.PI*2/count,co=Math.cos(theta),si=Math.sin(theta);
+   p.x=co*p.doorLocalX-si*p.doorLocalY;p.y=si*p.doorLocalX+co*p.doorLocalY;continue;
+  }
   // A neighbour cannot push a person through a door panel during separation.
   let prev=before.get(p);
   if(Math.abs(p.x-prev.x)<1e-9&&Math.abs(p.y-prev.y)<1e-9)continue;
