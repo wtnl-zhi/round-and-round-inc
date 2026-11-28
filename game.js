@@ -127,6 +127,8 @@ try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(o
 // offer the same amount as spendable energy once, without migrating it again.
 if(!S.meta) S.meta={energy:S.rebirth||0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0};
 S.meta={energy:0,perks:{},branch:1,site:'main',points:0,contracts:{},records:[],reopens:0,adminSkips:[],...S.meta};
+if(S.meta.controlHintSeen===undefined)S.meta.controlHintSeen=(S.meta.handTurns||0)>0;
+S.meta.controlHintSeen=Boolean(S.meta.controlHintSeen);
 if(!S.meta.perks||typeof S.meta.perks!=='object')S.meta.perks={};
 if(!S.meta.contracts||typeof S.meta.contracts!=='object')S.meta.contracts={};
 if(!Array.isArray(S.meta.records))S.meta.records=[];
@@ -221,6 +223,7 @@ function countUpgrade(){S.meta.totalUpgrades=(S.meta.totalUpgrades||0)+1;checkGa
 function say(t){let n=$('#notice');n.textContent=t;n.style.display='block';$('#tip').style.display='none';clearTimeout(say.timer);say.timer=setTimeout(()=>{n.style.display='none';renderUI()},1800)}
 function renderUI(){
  checkGameAchievements();
+ $('#hint').hidden=S.meta.controlHintSeen;
  $('#branchLabel').textContent=(S.meta.branch===1?'总店':'第 '+S.meta.branch+' 家分店')+' · '+(S.meta.site==='main'?buildingStage().name:({seaside:'海滨',luxury:'精品店',airport:'机场'}[S.meta.site]||buildingStage().name));
  $('#money').textContent=fmt(S.money); $('#total').textContent=fmt(S.total); $('#rate').textContent=fmt(rate);
  $('#percent').textContent=(S.total/HUMANITY*100).toFixed(6);
@@ -253,7 +256,7 @@ function renderUI(){
  $('#prizeDraw').onclick=drawPrize;
  if($('#researchRow'))$('#researchRow').hidden=!perk('flowLab');
  const incomingCount=Math.max(0,queue)+arrivalSources.reduce((sum,source)=>sum+Math.max(0,source.remaining||0),0)+specialQueue.length+vehicles.reduce((sum,vehicle)=>sum+(vehicle.unloaded?0:Math.max(0,vehicle.passengers||0)),0)+people.reduce((sum,person)=>sum+(person.state==='approach'?person.weight||1:0),0);
- visitorStatus.textContent=incomingCount>0?'客流较少':'需要访客';visitorStatus.hidden=incomingCount>=20;
+ visitorStatus.textContent=incomingCount>0?'客流较少':'需要访客';visitorStatus.hidden=incomingCount>=20||!S.meta.controlHintSeen;
  let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display='none';
  $('#combo').style.display=flingTimer>0?'block':'none'; $('#combo').innerHTML='甩飞 × '+fmt(fling)+' <small>+'+Math.round(comboBonus()*100)+'%</small>';
 }
@@ -1346,6 +1349,7 @@ function advancePermanentPerks(dt){
 }
 function registerManualWork(radians){
  if(radians<=0)return;
+ if(!S.meta.controlHintSeen){S.meta.controlHintSeen=true;$('#hint').hidden=true;save()}
  playCrankSfx();
  S.meta.handTurns=(S.meta.handTurns||0)+radians/(Math.PI*2);checkGameAchievements(true);
  if(S.flywheel>0)S.flywheelStored=Math.min(flywheelCapacity(),S.flywheelStored+radians*.75);

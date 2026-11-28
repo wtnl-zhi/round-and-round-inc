@@ -6,9 +6,9 @@
 
 新店开业时只显示宣传（60）和齿轮（5）；齿轮、宣传与门店进度会逐步解锁飞轮、自动驱动、扩门和后续项目，按官方预告的开局画面校准。
 
-开局客流较少时显示简短状态提示；来客增加后提示自动收起。
+开局操作提示出现时收起低客流状态，首次手动转门后再显示客流状态；来客增加后状态自动收起。
 
-初始升级按钮显示「NEW」标记，场景不叠加教程气泡，按官方开局预告的控制栏校准。
+初始升级按钮显示「NEW」标记，并显示「按住并画圈旋转门」操作提示；首次手动转动后收起并保存，按公开实机视频的开局画面对齐。
 
 加盟选址按各地点上次经营时间排序，最久未经营的分店优先显示和预选。
 
@@ -40,4 +40,10 @@
 
 运行：在项目目录执行 `python3 -m http.server 8765`，打开 <http://localhost:8765>。自动测试需安装 Playwright 和 Chromium；运行 `for test in tests/*.cjs; do node "$test" || exit 1; done`。
 
-参考：[Steam 官方页面](https://store.steampowered.com/app/5455960/Round_and_Round_Inc/)；[官方更新记录与支线预告](https://steamcommunity.com/app/5455960)；[官方截图与预告](https://steamdb.info/app/5455960/screenshots/)；[实际游戏截图汇总（含合同界面）](https://playtester.io/round-and-round-inc)。合同卡片比例、单色图标和淡化场景按截图重新绘制；本项目未使用原作素材。
+参考资料：
+
+- [Steam 官方游戏页面](https://store.steampowered.com/app/5455960/Round_and_Round_Inc/)与[官方更新公告](https://steamcommunity.com/app/5455960)，用于核对操作、升级、分店路线、特殊事件与支线机制。
+- [SteamDB 官方截图与预告索引](https://steamdb.info/app/5455960/screenshots/)及[实机截图汇总（含甩飞、人群和合同界面）](https://playtester.io/round-and-round-inc)，用于核对门店阶段、黑白场景和 UI 布局。
+- [GrayStillPlays 实机视频](https://www.youtube.com/watch?v=VVkv5wmtj1o)和[Hultutigamer 实机视频（日文）](https://www.youtube.com/watch?v=4g5mnDXoRqw)，用于交叉核对开局提示、场景缩放和不同阶段的人群表现。
+
+合同卡片比例、单色图标和淡化场景按公开截图重新绘制；人群动作及系统行为参考公开实机视频和官方更新说明。本项目未使用原作素材。因未对原作运行版本逐帧校准，收入曲线和人群的全量物理模拟仍与原作有差距。
