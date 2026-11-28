@@ -31,3 +31,4 @@ jobs:
       - run: node tests/orbital.cjs
       - run: node tests/giants.cjs
       - run: node tests/collections.cjs
+      - run: node tests/achievements.cjs
