@@ -16,7 +16,7 @@ try{
 }catch(_){}
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch(_){}}
 
-const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,train:0,plane:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,deliveryClock:0,deliveryFast:0,gearDiscount:0,research:0,ended:false};
+const defaults = {money:0,total:0,promotion:0,gear:0,auto:0,door:0,blade:0,fee:0,group:0,rebirth:0,bus:0,subway:0,train:0,plane:0,flywheel:0,flywheelStored:0,gulpProgress:0,gulpTime:0,prizeTickets:0,prizeClock:0,deliveryClock:0,deliveryFast:0,gearDiscount:0,research:0,ended:false};
 let S = {...defaults};
 try { let old=JSON.parse(localStorage.getItem(KEY)); if(old && Number.isFinite(old.money)) S={...S,...old}; } catch (_) {}
 // Older saves used `rebirth` as an automatic income bonus. Retain that bonus and
@@ -28,7 +28,7 @@ S.runSeconds=Number(S.runSeconds)||0;S.upgradesBought=Number(S.upgradesBought)||
 
 let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0;
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], spawnCredit=0, time=0, transportClock=0;
-let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, balloons=[], balloonClock=0;
+let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
  {id:'promotion',key:'1',name:'宣传',icon:'◖',base:10,scale:1.55,desc:'增加来客'},
  {id:'gear',key:'2',name:'齿轮',icon:'⚙',base:20,scale:1.65,desc:'提高转动力'},
@@ -65,7 +65,7 @@ function renderUI(){
   b.onclick=()=>{if(!bulkRepeat)buy(id);bulkRepeat=false};
   b.onpointerdown=()=>{if(!perk('bulkApproval'))return;clearBulkBuy();bulkRepeat=false;bulkDelay=setTimeout(()=>{bulkRepeat=true;bulkInterval=setInterval(()=>buy(id),130)},380)};
  });
- let active=[];if(rushTime>0)active.push('客流高峰 '+Math.ceil(rushTime)+'秒');if(expansionTime>0)active.push('扩建庆典 +60% 来客 '+Math.ceil(expansionTime)+'秒');if(festivalTime>0)active.push('节庆票价 +50% '+Math.ceil(festivalTime)+'秒');
+ let active=[];if(rushTime>0)active.push('客流高峰 '+Math.ceil(rushTime)+'秒');if(expansionTime>0)active.push('扩建庆典 +60% 来客 '+Math.ceil(expansionTime)+'秒');if(festivalTime>0)active.push('节庆票价 +50% '+Math.ceil(festivalTime)+'秒');if(repairTime>0)active.push('维修机器人 +50% 自动驱动 '+Math.ceil(repairTime)+'秒');
  if(S.gulpTime>0)active.push('吸客 '+Math.ceil(S.gulpTime)+'秒');
  let mechanics=$('#mechanics');mechanics.hidden=!(S.flywheel>0||perk('gulp')||perk('prizeDraw'));
  $('#flywheelRow').hidden=!S.flywheel;$('#flywheelFill').style.width=(flywheelCapacity()?Math.min(100,S.flywheelStored/flywheelCapacity()*100):0)+'%';
@@ -114,10 +114,10 @@ canvas.addEventListener('wheel',e=>{if(paused||drag!==null)return;e.preventDefau
 addEventListener('keydown',e=>{if(paused)return;if(e.code==='Space'){e.preventDefault();space=true}if(e.key.toLowerCase()==='c'&&perk('adminTeam'))buyCheapest();if(/^[1-8]$/.test(e.key)){let u=upgrades.find(v=>v.key===e.key);if(u)buy(u.id)}});
 addEventListener('keyup',e=>{if(e.code==='Space')space=false});
 addEventListener('blur',()=>{space=false;drag=null;pointerPos=null;sinceDragMove=0});
-const routes=[{id:'promotion',name:'步行访客',base:10,scale:1.55},{id:'bus',name:'公交车',base:150,scale:1.8},{id:'train',name:'列车',base:1500,scale:2},{id:'plane',name:'飞机',base:15000,scale:2.2}];
+const routes=[{id:'promotion',name:'步行访客',base:10,scale:1.55},{id:'bus',name:'公交车',base:150,scale:1.8},{id:'subway',name:'地铁',base:650,scale:1.9},{id:'train',name:'列车',base:1500,scale:2},{id:'plane',name:'飞机',base:15000,scale:2.2}];
 function clearManualInput(){space=false;drag=null;pointerPos=null;sinceDragMove=0;manualPending=0}
 function routeLabel(id){
- let labels=S.meta.site==='seaside'?{bus:'水上出租',train:'登陆船',plane:'游轮'}:S.meta.site==='luxury'?{bus:'轿车',train:'大巴',plane:'贵宾车队'}:S.meta.site==='airport'?{bus:'直升机',train:'客机',plane:'大型客机'}:{};
+ let labels=S.meta.site==='seaside'?{bus:'水上出租',subway:'海底快线',train:'登陆船',plane:'游轮'}:S.meta.site==='luxury'?{bus:'轿车',subway:'地下铁',train:'大巴',plane:'贵宾车队'}:S.meta.site==='airport'?{bus:'直升机',subway:'机场快线',train:'客机',plane:'大型客机'}:{};
  return labels[id]||routes.find(r=>r.id===id)?.name||id;
 }
 function openRoutes(){paused=true;clearManualInput();$('#routesModal').classList.add('open');renderRoutes()}
@@ -201,7 +201,7 @@ function renderWorkshop(){
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
  S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;S.promotion=perk('regulars')?2:0;
- queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];spawnCredit=0;particles=[];transportClock=0;S.prizeTickets=0;S.prizeClock=0;S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;balloons=[];balloonClock=0;
+ queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];spawnCredit=0;particles=[];transportClock=0;S.prizeTickets=0;S.prizeClock=0;S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
@@ -228,7 +228,9 @@ function person(x,y,z=1,tilt=0,walk=0,special=''){
  ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(-4,-12,8,10,3);ctx.fill();ellipse(0,-15,4,4,'#111');
  if(special==='courier'){ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.fillRect(3,-10,6,6);ctx.strokeRect(3,-10,6,6)}
  if(special==='guide'){line(5,-18,5,-5,1.2);ctx.fillStyle='#111';ctx.fillRect(5,-18,6,4)}
- if(special==='idol'){ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.fillText('★',-5,-22)}ctx.restore();
+ if(special==='idol'){ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.fillText('★',-5,-22)}
+ if(special==='repairBot'){ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.fillRect(-5,-20,10,8);ctx.strokeRect(-5,-20,10,8);line(0,-20,0,-24,1.3);ellipse(0,-25,1.5,1.5,'#111')}
+ ctx.restore();
 }
 function wallSegment(x1,y1,x2,y2,height,detail=0){
  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x2,y2+height);ctx.lineTo(x1,y1+height);ctx.closePath();ctx.fillStyle='#e9e9e9';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#111';ctx.stroke();
@@ -326,7 +328,9 @@ function draw(){
  for(let v of vehicles){
   if(v.t<0)continue;let position=vehiclePosition(v),vx=position.x,vy=position.y;
   ctx.save();ctx.translate(vx,vy);ctx.rotate(Math.atan(.43));ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=2;
-  if(S.meta.site==='seaside'){
+  if(v.type==='subway'){
+   ctx.beginPath();ctx.roundRect(-45,-13,90,27,8);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.fillRect(-15,-18,30,5);ctx.fillStyle='#fff';for(let j=-35;j<=25;j+=15)ctx.fillRect(j,-8,10,8);ellipse(-28,16,5,4,'#111');ellipse(28,16,5,4,'#111');
+  }else if(S.meta.site==='seaside'){
    let length=v.type==='plane'?108:v.type==='train'?85:65;
    ctx.beginPath();ctx.moveTo(-length/2,-3);ctx.lineTo(length/2,-3);ctx.lineTo(length/2-11,11);ctx.lineTo(-length/2+10,11);ctx.closePath();ctx.fill();ctx.stroke();
    ctx.fillRect(-length*.22,-15,length*.43,12);ctx.strokeRect(-length*.22,-15,length*.43,12);
@@ -351,6 +355,7 @@ function draw(){
 }
 function admit(n){n=Math.min(Math.floor(queue),n);if(n<=0)return;queue-=n;awardAdmission(n)}
 function awardAdmission(n,visitor=null){
+ if(visitor?.special==='repairBot')return;
  if(!S.ended)n=Math.min(n,Math.max(0,HUMANITY-S.total));if(n<=0)return;S.total+=n;S.meta.totalAdmitted+=n;
  let siteBonus=S.meta.site==='luxury'?1.8:S.meta.site==='airport'?1.5:1;
  let researchBonus=1+Math.min(2,S.research*.12),feeNegotiation=Math.pow(2.07,perk('feeNegotiation')/3),crankBonus=manualCranking?Math.pow(1.8,perk('crank')/3):1,vipBonus=visitor?.special==='idol'&&perk('vipInvitations')?3.38:1,busBonus=visitor?.source==='bus'&&contract('busCompany')?1.3:1;
@@ -481,12 +486,13 @@ function resolveVisitorContacts(finalAngle){
  }
 }
 
-const eventNames=['rush','courier','guide','idol','festival'];
+const eventNames=['rush','courier','guide','idol','festival','repair'];
 function startEvent(type){
  let scale=Math.max(1,Math.pow(1.3,Math.min(S.promotion,15)));
  if(type==='rush'){rushTime=Math.max(rushTime,20);say('客流高峰！访客正在赶来')}
  else if(type==='festival'){festivalTime=Math.max(festivalTime,30);queue+=Math.ceil(15*scale);say('节庆开始！入场费暂时提高')}
  else if(type==='courier'){queue++;specialQueue.push({type:'courier',remaining:45});say('限时快递来了：及时入场可获小费')}
+ else if(type==='repair'){queue++;specialQueue.push({type:'repairBot',remaining:0});repairTime=Math.max(repairTime,30);say('维修机器人抵达：自动驱动加速 30 秒')}
  else if(type==='guide'||type==='idol'){let group=Math.ceil((type==='idol'?24:16)*scale);queue+=group+1;specialQueue.push({type,remaining:0});say(type==='idol'?'偶像与粉丝团来了！':'导游带来了访客团！')}
 }
 function popBalloon(index){
@@ -497,7 +503,7 @@ function popBalloonAt(x,y){
  let g=geo(),i=balloons.findIndex(b=>Math.hypot(x-g.w*b.x,y-(g.h*b.y-b.t*12))<23);return popBalloon(i);
 }
 function updateEvents(dt){
- rushTime=Math.max(0,rushTime-dt);festivalTime=Math.max(0,festivalTime-dt);expansionTime=Math.max(0,expansionTime-dt);
+ rushTime=Math.max(0,rushTime-dt);festivalTime=Math.max(0,festivalTime-dt);expansionTime=Math.max(0,expansionTime-dt);repairTime=Math.max(0,repairTime-dt);
  if(S.total>=20){eventClock+=dt;if(eventClock>=45){eventClock-=45;startEvent(eventNames[eventIndex%eventNames.length]);eventIndex++}}
  if(S.promotion>=3){balloonClock+=dt;if(balloonClock>=40){balloonClock-=40;if(balloons.length<2)balloons.push({x:.2+Math.random()*.6,y:.35+Math.random()*.18,t:0})}}
  for(let b of balloons)b.t+=dt;balloons=balloons.filter(b=>b.t<22);
@@ -567,11 +573,11 @@ function tick(now){
   time+=dt;S.runSeconds+=dt;updateEvents(dt);S.gulpTime=Math.max(0,S.gulpTime-dt);
   if(drag!==null)sinceDragMove+=dt;let manualHold=space||(drag!==null&&sinceDragMove>.2);if(manualHold)applyManualHold(dt);
   let manualFrame=space||(drag!==null&&sinceDragMove>.2)||manualPending>0;
-  let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)));let coast=Math.pow(2.44,perk('flywheelMastery')/3);speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15)/coast);releaseFlywheel(dt,target,space||drag!==null);
+  let wind=S.meta.site==='seaside'?Math.sin(time/15)*.25:0;let target=Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(1+wind)*(repairTime>0?1.5:1)));let coast=Math.pow(2.44,perk('flywheelMastery')/3);speed+=(target-speed)*Math.min(1,dt*.25/(1+S.flywheel*.15)/coast);releaseFlywheel(dt,target,space||drag!==null);
   let rotation=speed*dt+manualPending;manualPending=0;let previousAngle=angle;angle+=rotation;
   let siteWalk=S.meta.site==='luxury'?.65:1;queue=Math.min(1e10,queue+dt*(.8*Math.pow(1.5,Math.min(S.promotion,45)))*(1+contract('promotion')*.25)*siteWalk*(rushTime>0?2:1)*(expansionTime>0?1.6:1));
   let busInterval=12*(1-.34*Math.min(1,perk('busRoutes')/3));transportClock+=dt;if(transportClock>=busInterval){transportClock-=busInterval;
-   let delay=0;for(let route of [{id:'bus',amount:25},{id:'train',amount:200},{id:'plane',amount:1500}])if(S[route.id]>0){let routeBonus=route.id==='bus'?1+.357*Math.min(perk('busRoutes'),3):1,n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45))*routeBonus;vehicles.push({type:route.id,t:-delay,passengers:n,unloaded:false});delay+=1.5}
+   let delay=0;for(let route of [{id:'bus',amount:25},{id:'subway',amount:75},{id:'train',amount:200},{id:'plane',amount:1500}])if(S[route.id]>0){let routeBonus=route.id==='bus'?1+.357*Math.min(perk('busRoutes'),3):1,n=route.amount*Math.pow(1.5,Math.min(S[route.id]-1,45))*routeBonus;vehicles.push({type:route.id,t:-delay,passengers:n,unloaded:false});delay+=1.5}
   }
   advanceVehicles(dt);
   manualCranking=manualFrame;
