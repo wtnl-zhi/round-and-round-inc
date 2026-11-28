@@ -51,14 +51,14 @@ const assert=require('node:assert/strict');
  assert(result.caughtAtEntry,'a visitor hit while approaching is immediately attached to the moving blade');assert(result.firstCarry,'a normally walking visitor attaches to a leaf when hit');assert(result.carryDistance>.2,'an attached visitor is physically carried around with the leaf');assert(result.carriedScale>result.walkingScale,'carried passengers are visually distinct while riding the door');assert(result.walkingScale>=1.35&&result.carriedScale>=1.8,'near-door passengers render at the larger size seen in the official reference');assert(result.frontScale>result.rearScale,'visitors scale slightly with foreground depth');assert.equal(result.standingWalk,0,'passengers stop walking while the door carries them');assert(result.leavingWalk>0,'visitors resume walking after reaching the exit');
  assert.equal(result.flying,'flying');assert.equal(result.returned,1,'flung visitor returns to queue');assert.equal(result.flingTotal,0,'flung visitor does not earn admission income');assert.equal(result.exitState,'exit');assert.equal(result.total,2,'income waits until visitor exits');assert.equal(result.money,2);
  const highCrowd=await page.evaluate(()=>{
-  settings.crowdLimit=5000;S.blade=0;queue=0;spawnCredit=0;specialQueue=[];
-  people=Array.from({length:5000},(_,i)=>{
+  settings.crowdLimit=10000;S.blade=0;queue=0;spawnCredit=0;specialQueue=[];
+  people=Array.from({length:10000},(_,i)=>{
    if(i<100){let a=i*2.399963,r=.15+.75*Math.sqrt((i+1)/100);return {state:'inside',x:r*Math.cos(a),y:r*Math.sin(a),weight:1,phase:0,turn:0,collisions:0,bodyRadius:PERSON_RADIUS,jump:0,special:''}}
    let j=i-100,col=j%70,row=Math.floor(j/70);return {state:'approach',x:ENTRY.x*2.6+ENTRY.y*(col-35)*.14,y:ENTRY.y*2.6-ENTRY.x*(col-35)*.14-row*.14,weight:1,lane:0,entrySide:0,phase:0,turn:0,collisions:0,bodyRadius:PERSON_RADIUS,jump:0,special:''}
   });
   simulateCrowd(1/60,0,4);
   return {count:people.length,carried:people.filter(p=>Number.isInteger(p.doorBlade)).length,finite:people.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))}
  });
- assert.equal(highCrowd.count,5000,'the 5000-person crowd limit enters the physical simulation');assert(highCrowd.carried>0,'visitors in a 5000-person crowd still collide with and ride a moving blade');assert(highCrowd.finite,'high-crowd physics keeps all visitor positions finite');
- assert.deepEqual(errors,[]);await browser.close();console.log('PASS: entrance blocking, 5,000-person collision simulation, passenger carry, blade profiles and fling return');
+ assert.equal(highCrowd.count,10000,'the 10000-person crowd limit enters the physical simulation');assert(highCrowd.carried>0,'visitors in a 10000-person crowd still collide with and ride a moving blade');assert(highCrowd.finite,'high-crowd physics keeps all visitor positions finite');
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: entrance blocking, 10,000-person collision simulation, passenger carry, blade profiles and fling return');
 })().catch(e=>{console.error(e);process.exit(1)});

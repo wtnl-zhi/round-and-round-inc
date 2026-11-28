@@ -5,8 +5,8 @@ const crowdCanvas=$('#crowdScene');let crowdRenderer=null,crowdPointCount=0;
 const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const GROUND_Y_SCALE=1;
 const SETTINGS_KEY='rounddoor-settings-v1';
-const crowdLimits=[60,120,180,300,480,800,1200,1500,2000,5000,20000,100000,200000,500000,1000000];
-const PHYSICAL_CROWD_CAP=5000;
+const crowdLimits=[60,120,180,300,480,800,1200,1500,2000,5000,10000,20000,100000,200000,500000,1000000];
+const PHYSICAL_CROWD_CAP=10000;
 const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:200000,rotationAssist:true,followLastGuest:true};
 let settings={...settingDefaults};
 try{
@@ -971,6 +971,7 @@ function simulateCrowd(dt,startAngle,omega){
  spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1));
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
  const shape=bladeSegments(bladePoints()),count=doorBladeCount();
+ const bladeReach=shape.reduce((reach,segment)=>Math.max(reach,Math.hypot(segment.ax,segment.ay)+segment.len+segment.collisionRadius),0);
  for(let p of people){if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;if(S.meta.site==='airport'&&p.deadline>0)p.deadline=Math.max(0,p.deadline-dt);if(p.heliTime>0)p.heliTime=Math.max(0,p.heliTime-dt)}
  let steps=Math.max(1,Math.ceil(Math.abs(omega)*dt/.045)), sub=dt/steps;
  for(let step=0;step<steps;step++){
@@ -982,7 +983,9 @@ function simulateCrowd(dt,startAngle,omega){
    if(p.state==='approach'){
     let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : 1.5)*sub*(S.gulpTime>0?2:1);
     let ox=p.x,oy=p.y,entering=d<=move;if(entering){p.x=tx;p.y=ty}else{p.x+=dx/d*move;p.y+=dy/d*move}
-    let contact=blockApproachOnBlade(p,ox,oy,a0,a1,shape,count);
+    let pathX=p.x-ox,pathY=p.y-oy,pathLengthSquared=pathX*pathX+pathY*pathY,pathT=pathLengthSquared>1e-12?Math.max(0,Math.min(1,-(ox*pathX+oy*pathY)/pathLengthSquared)):0;
+    let closestX=ox+pathX*pathT,closestY=oy+pathY*pathT,bodyReach=bladeReach+Math.max(0,(p.bodyRadius||PERSON_RADIUS)-PERSON_RADIUS);
+    let contact=closestX*closestX+closestY*closestY<=bodyReach*bodyReach?blockApproachOnBlade(p,ox,oy,a0,a1,shape,count):null;
     if(contact&&omega!==0){
      // A moving leaf takes an approaching visitor with it on first contact.
      // Keeping them in the approach state made them walk around the outside
