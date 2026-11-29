@@ -830,6 +830,10 @@ function crowdExitPoint(progress,lane,phase,spread,length=CROWD_MAIN_PATH_LENGTH
  let offset=crowdPathPoint(EXIT,progress,lane,phase,spread,length);
  return {x:EXIT.x*1.02+offset.x,y:EXIT.y*1.02+offset.y};
 }
+function aggregateExitPopulation(total=S.total){
+ let physical=people.reduce((sum,p)=>sum+(p.state==='exit'&&Number.isFinite(p.admittedCount)?Math.max(0,p.admittedCount):0),0);
+ return Math.max(0,total-physical);
+}
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false){
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
   let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward),lane=(id&1)?1:-1,point=crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
@@ -868,7 +872,7 @@ function drawWaitingCrowd(x,y,r){
  if(right)addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,right,false,12011);
  if(helicopter){let sideA=Math.ceil(helicopter*.5),sideB=helicopter-sideA;addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,sideA,false,24013);addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,sideB,false,30017)}
  sources.forEach((source,i)=>{let target=source.entrySide===1?ENTRY_RIGHT:ENTRY,tx=target.x*.88,ty=target.y*.88,dx=source.x-tx,dy=source.y-ty,d=Math.hypot(dx,dy);if(d>.04)addFlow({x:tx,y:ty},{x:dx/d,y:dy/d},source.remaining,false,36011+i*12007,d,true)});
- addFlow({x:EXIT.x*1.02,y:EXIT.y*1.02},EXIT,S.total,true,7319);
+ addFlow({x:EXIT.x*1.02,y:EXIT.y*1.02},EXIT,aggregateExitPopulation(),true,7319);
  // The crowd setting is one shared budget for every visible stream, rather
  // than a separate million-person allowance for every side of the door.
  const frameLimit=Math.min(settings.crowdLimit,crowdRenderer?settings.crowdLimit:distantCrowd.length),requested=flows.reduce((sum,flow)=>sum+flow.count,0);
@@ -1024,6 +1028,7 @@ function admit(n){n=Math.min(Math.floor(queue),n);if(n<=0)return;queue-=n;awardA
 function awardAdmission(n,visitor=null){
  if(visitor?.special==='repairBot')return;
  if(!S.ended)n=Math.min(n,Math.max(0,HUMANITY-S.total));if(n<=0)return;S.total+=n;S.meta.totalAdmitted+=n;
+ if(visitor)visitor.admittedCount=n;
  unlockAchievement('openForBusiness',true);checkGameAchievements(true);
  if(visitor)recordGuestCollection(visitor);
  if(visitor?.species&&n>1){S.meta.friendGroupPayments=(S.meta.friendGroupPayments||0)+1;checkGameAchievements(true)}
