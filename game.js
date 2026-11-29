@@ -573,7 +573,7 @@ function arcWall(x,y,r,start,end,height){
  ctx.beginPath();ctx.ellipse(x,y,r,r*GROUND_Y_SCALE,0,start,end);ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.stroke();
 }
 function bladeShapeName(level=S.blade){return level===0?'直叶':level<3?'铲斗叶':level<6?'叶轮叶':level<9?'螺旋叶':'涡轮叶'}
-function doorBladeCount(level=S.blade){return level===0?4:level<5?3:6}
+function doorBladeCount(level=S.blade){return level===0?4:level<5?3:level<9?6:8}
 const collectionCatalog={
  guests:[['walker','普通访客'],['vip','贵宾'],['courier','快递员'],['guide','导游'],['idol','偶像'],['giant','巨人'],['cat','猫耳朋友'],['fox','狐狸朋友'],['wolf','狼耳朋友']],
  buildings:[['main-0','街角小店'],['main-2','百货商店'],['main-4','地铁站'],['main-6','火车站'],['main-8','总部大楼'],['main-10','机场航站楼'],['main-12','城市地标'],['seaside','海滨分店'],['luxury','精品店'],['airport','机场分店']],
