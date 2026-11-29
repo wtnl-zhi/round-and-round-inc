@@ -1444,10 +1444,15 @@ function simulateCrowd(dt,startAngle,omega){
 // visitor to every other visitor. Door collisions remain the authority for
 // whether an inside visitor can cross a blade or the outer wall.
 const VISITOR_CONTACT_GRID_SIZE=512,VISITOR_CONTACT_GRID_OFFSET=256,VISITOR_CONTACT_GRID_CELLS=VISITOR_CONTACT_GRID_SIZE*VISITOR_CONTACT_GRID_SIZE;
-const visitorContactHead=new Int32Array(VISITOR_CONTACT_GRID_CELLS),visitorContactTail=new Int32Array(VISITOR_CONTACT_GRID_CELLS),visitorContactStamp=new Uint32Array(VISITOR_CONTACT_GRID_CELLS);
+// Sparse cells resolve every nearby body exactly. Dense cells rotate through
+// a bounded set of neighbours per frame so crowd pressure stays linear-time.
+const VISITOR_CONTACT_BASE_SAMPLE_LIMIT=12;
+const visitorContactHead=new Int32Array(VISITOR_CONTACT_GRID_CELLS),visitorContactTail=new Int32Array(VISITOR_CONTACT_GRID_CELLS),visitorContactCount=new Uint32Array(VISITOR_CONTACT_GRID_CELLS),visitorContactCursor=new Int32Array(VISITOR_CONTACT_GRID_CELLS),visitorContactStamp=new Uint32Array(VISITOR_CONTACT_GRID_CELLS);
 let visitorContactNext=new Int32Array(0),visitorContactFrame=0;
+function visitorContactSampleLimit(count){return count>30000?2:count>8000?4:VISITOR_CONTACT_BASE_SAMPLE_LIMIT}
 function resolveVisitorContacts(finalAngle){
  const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=Math.max(PERSON_RADIUS*2,maxRadius+PERSON_RADIUS);
+ const sampleLimit=visitorContactSampleLimit(people.length);
  if(visitorContactNext.length<people.length)visitorContactNext=new Int32Array(Math.max(people.length,PHYSICAL_CROWD_CAP,visitorContactNext.length*2));
  let stamp=visitorContactFrame+1;if(stamp>0xffffffff){visitorContactStamp.fill(0);stamp=1}visitorContactFrame=stamp;
  const cellCoord=value=>Math.max(0,Math.min(VISITOR_CONTACT_GRID_SIZE-1,Math.floor(value/cell)+VISITOR_CONTACT_GRID_OFFSET)),cellKey=(gx,gy)=>gx*VISITOR_CONTACT_GRID_SIZE+gy;
@@ -1464,20 +1469,24 @@ function resolveVisitorContacts(finalAngle){
   for(let dx=-reach;dx<=reach;dx++)for(let dy=-reach;dy<=reach;dy++){
    let qx=gx+dx,qy=gy+dy;if(qx<0||qx>=VISITOR_CONTACT_GRID_SIZE||qy<0||qy>=VISITOR_CONTACT_GRID_SIZE)continue;
    let key=cellKey(qx,qy);if(visitorContactStamp[key]!==stamp)continue;
-   for(let qIndex=visitorContactHead[key];qIndex!==-1;qIndex=visitorContactNext[qIndex]){let q=people[qIndex];
+   let bucketCount=visitorContactCount[key],checks=Math.min(bucketCount,sampleLimit),qIndex=visitorContactHead[key];
+   if(bucketCount>sampleLimit){qIndex=visitorContactCursor[key];if(qIndex<0)qIndex=visitorContactHead[key]}
+   for(let qSeen=0;qSeen<checks;qSeen++){let q=people[qIndex];qIndex=visitorContactNext[qIndex];
     if(pFixed&&Number.isInteger(q.doorBlade))continue;
     let rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d2=x*x+y*y,min=rp+rq;
-    if(d2>=min*min)continue;
-    let d=Math.sqrt(d2);
-    if(d<1e-6){let a=(i*2.399963)%6.283185;x=Math.cos(a);y=Math.sin(a);d=0}else{x/=d;y/=d}
-    let penetration=min-d,qFixed=Number.isInteger(q.doorBlade);
-    if(pFixed){q.x-=x*penetration;q.y-=y*penetration}
-    else if(qFixed){p.x+=x*penetration;p.y+=y*penetration}
-    else{let massP=rp*rp,massQ=rq*rq,moveP=penetration*massQ/(massP+massQ),moveQ=penetration*massP/(massP+massQ);p.x+=x*moveP;p.y+=y*moveP;q.x-=x*moveQ;q.y-=y*moveQ}
+    if(d2<min*min){
+     let d=Math.sqrt(d2);
+     if(d<1e-6){let a=(i*2.399963)%6.283185;x=Math.cos(a);y=Math.sin(a);d=0}else{x/=d;y/=d}
+     let penetration=min-d,qFixed=Number.isInteger(q.doorBlade);
+     if(pFixed){q.x-=x*penetration;q.y-=y*penetration}
+     else if(qFixed){p.x+=x*penetration;p.y+=y*penetration}
+     else{let massP=rp*rp,massQ=rq*rq,moveP=penetration*massQ/(massP+massQ),moveQ=penetration*massP/(massP+massQ);p.x+=x*moveP;p.y+=y*moveP;q.x-=x*moveQ;q.y-=y*moveQ}
+    }
    }
+   if(bucketCount>sampleLimit)visitorContactCursor[key]=qIndex;
   }
-  let key=cellKey(gx,gy);if(visitorContactStamp[key]!==stamp){visitorContactStamp[key]=stamp;visitorContactHead[key]=-1;visitorContactTail[key]=-1}
-  visitorContactNext[i]=-1;if(visitorContactHead[key]===-1)visitorContactHead[key]=i;else visitorContactNext[visitorContactTail[key]]=i;visitorContactTail[key]=i;
+  let key=cellKey(gx,gy);if(visitorContactStamp[key]!==stamp){visitorContactStamp[key]=stamp;visitorContactHead[key]=-1;visitorContactTail[key]=-1;visitorContactCount[key]=0;visitorContactCursor[key]=-1}
+  if(visitorContactHead[key]===-1){visitorContactHead[key]=visitorContactTail[key]=i;visitorContactNext[i]=i}else{visitorContactNext[visitorContactTail[key]]=i;visitorContactNext[i]=visitorContactHead[key];visitorContactTail[key]=i}visitorContactCount[key]++;
  }
  const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
  const blades=Array.from({length:count},(_,i)=>{let a=finalAngle+i*Math.PI*2/count;return {c:Math.cos(a),s:Math.sin(a),angle:a}});
