@@ -8,7 +8,7 @@ const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=10000;
-const CROWD_HANDOFF_PROGRESS=.2,CROWD_MAIN_PATH_LENGTH=2.2,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
+const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.7,projectionVersion:2,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
@@ -100,7 +100,7 @@ void main(){
  float lane=(id&1u)==0u?-1.0:1.0;
  float along=flow*u_length;
  float laneScale=clamp(u_length/3.55,0.12,1.0),farSplit=mix(1.0,(1.0-flow)*3.0,u_convergeAtFar),split=min(1.0,min(flow*10.0,farSplit));
- float side=(lane*flow*(1.2+edge*.35)+(v-.5)*flow*.8+(bend-.5)*flow*.35+sin(flow*8.4+phase)*.06*flow)*laneScale*split;
+ float side=(lane*flow*(1.2+edge*.35)+(v-.5)*flow*.8+(bend-.5)*flow*.35+sin(flow*8.4+phase)*.06*flow)*laneScale*split*${CROWD_PATH_WIDTH.toFixed(2)};
  vec2 ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)});
  vec2 clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
@@ -813,18 +813,22 @@ const crowdSprites=Array.from({length:4},(_,frame)=>{
 function drawCrowdSprite(x,y,scale,phase){
  let sprite=crowdSprites[Math.floor((time*7+phase)/(Math.PI/2))&3],w=6.5*scale,h=14.5*scale;ctx.drawImage(sprite,x-w/2,y-h+2*scale,w,h);
 }
-function crowdWalkerScale(flow,population){let density=Math.max(.38,1.3-Math.max(0,population-120)*.0076666667);return Math.max(.32,density*(1-Math.max(0,Math.min(1,flow))*.35))}
+function crowdWalkerScale(flow,population){let density=Math.max(.58,1.3-Math.max(0,population-120)*.0076666667);return Math.max(.48,density*(1-Math.max(0,Math.min(1,flow))*.25))}
 // Keep the CPU visitor path identical to the WebGL crowd shader so a visible
 // stream and the physical people walking through it follow the same curve.
 function crowdFieldWave(flow,profile){return profile===0?.5+.28*Math.sin(flow*12.56+1.2)+.12*Math.sin(flow*31.4+2.4):.5+.38*Math.sin(flow*8.8+3.2)+.12*Math.cos(flow*22+1.8)}
 function crowdPathPoint(direction,progress,lane,phase,spread=.5,length=3.55,convergeAtFar=false){
  let flow=Math.max(0,Math.min(1,progress)),edge=crowdFieldWave(flow,0),bend=crowdFieldWave(flow,1),along=flow*length,laneScale=Math.min(1,Math.max(.12,length/3.55)),split=Math.min(1,flow*10,convergeAtFar?(1-flow)*3:1);
- let side=(lane*flow*(1.2+edge*.35)+(spread-.5)*flow*.8+(bend-.5)*flow*.35+Math.sin(flow*8.4+phase)*.06*flow)*laneScale*split;
+ let side=(lane*flow*(1.2+edge*.35)+(spread-.5)*flow*.8+(bend-.5)*flow*.35+Math.sin(flow*8.4+phase)*.06*flow)*laneScale*split*CROWD_PATH_WIDTH;
  return {x:direction.x*along+direction.y*side,y:direction.y*along-direction.x*side};
 }
 function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length,convergeAtFar=false){
  let offset=crowdPathPoint(direction,progress,lane,phase,spread,length,convergeAtFar);
  return {x:entry.x*.88+offset.x,y:entry.y*.88+offset.y};
+}
+function crowdExitPoint(progress,lane,phase,spread,length=CROWD_MAIN_PATH_LENGTH){
+ let offset=crowdPathPoint(EXIT,progress,lane,phase,spread,length);
+ return {x:EXIT.x*1.02+offset.x,y:EXIT.y*1.02+offset.y};
 }
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false){
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
@@ -1205,10 +1209,15 @@ function simulateCrowd(dt,startAngle,omega){
      let pace=p.special==='giant'?(manualCranking ? .72 : .28):1,walk=Math.min(.45,Math.abs(omega)*.22)*sub*pace,r0=Math.hypot(p.x,p.y)||1,outward=Math.min(.24,Math.abs(omega)*.32)*sub*pace;
      p.x+=dx/d*walk+p.x/r0*outward;p.y+=dy/d*walk+p.y/r0*outward;radius=Math.hypot(p.x,p.y);
     }
-    if(radius>1.02&&atExit){p.state='exit';awardAdmission(p.weight,p);if(S.ended&&paused)return}
+   if(radius>1.02&&atExit){
+    p.state='exit';p.exitProgress=0;p.exitLane=Math.sign(p.flowLane||p.lane)||1;p.exitSpread=Number.isFinite(p.flowSpread)?p.flowSpread:.5;
+    awardAdmission(p.weight,p);if(S.ended&&paused)return
+   }
     else if(!carried&&radius>(atExit?1.02:.88)){let limit=atExit?1.02:.88;p.x*=limit/radius;p.y*=limit/radius}
    }else if(p.state==='exit'){
-    p.x+=EXIT.x*sub*.9;p.y+=EXIT.y*sub*.9;if(Math.hypot(p.x,p.y)>3)p.state='done';
+    p.exitProgress=Math.min(1,(p.exitProgress||0)+CROWD_EXIT_RATE*sub);
+    let point=crowdExitPoint(p.exitProgress,p.exitLane||Math.sign(p.flowLane||p.lane)||1,p.phase||0,p.exitSpread??p.flowSpread??.5);
+    p.x=point.x;p.y=point.y;if(Math.hypot(p.x,p.y)>3)p.state='done';
    }else if(p.state==='flying'){
     p.flight+=sub;p.x+=p.vx*sub;p.y+=p.vy*sub;p.vy+=1.2*sub;p.rot+=sub*8;
     if(p.flight>1.5){if(p.special){let entry=guestEntry(p);p.state='approach';p.flowLane=Math.sign(p.flowLane||p.lane)||1;p.flowSpread=Number.isFinite(p.flowSpread)?p.flowSpread:.5;p.pathDirection=entry;p.pathLength=3.55;p.pathProgress=.26;p.pathConvergeAtFar=false;let point=crowdVisitorPoint(entry,entry,p.pathProgress,p.flowLane,p.phase||0,p.flowSpread,p.pathLength);p.x=point.x;p.y=point.y;p.rot=0}else{queue+=p.weight;p.state='done'}}
