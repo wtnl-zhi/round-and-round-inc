@@ -795,11 +795,24 @@ function drawWaitingCrowd(x,y,r){
  if(S.meta.site==='main')left=Math.max(left,Math.floor(S.total*.03));
  let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
  if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
- drawFlow(x,y,r,ENTRY,left,false);
- if(right)drawFlow(x,y,r,ENTRY_RIGHT,right,false,12011);
- if(helicopter)drawFlow(x,y,r,{x:0,y:-1},helicopter,false,24013);
- subway.forEach((source,i)=>{let target=source.entrySide===1?ENTRY_RIGHT:ENTRY,dx=target.x-source.x,dy=target.y-source.y,d=Math.hypot(dx,dy)||1;drawFlow(x+source.x*r,y+source.y*r*GROUND_Y_SCALE,r*.56,{x:dx/d,y:dy/d},source.remaining,false,36011+i*12007)});
- drawFlow(x,y,r,EXIT,S.total,true,7319);
+ const flows=[],addFlow=(cx,cy,cr,direction,population,outward=false,offset=0)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx,cy,cr,direction,count,outward,offset})};
+ addFlow(x,y,r,ENTRY,left,false);
+ if(right)addFlow(x,y,r,ENTRY_RIGHT,right,false,12011);
+ if(helicopter)addFlow(x,y,r,{x:0,y:-1},helicopter,false,24013);
+ subway.forEach((source,i)=>{let target=source.entrySide===1?ENTRY_RIGHT:ENTRY,dx=target.x-source.x,dy=target.y-source.y,d=Math.hypot(dx,dy)||1;addFlow(x+source.x*r,y+source.y*r*GROUND_Y_SCALE,r*.56,{x:dx/d,y:dy/d},source.remaining,false,36011+i*12007)});
+ addFlow(x,y,r,EXIT,S.total,true,7319);
+ // The crowd setting is one shared budget for every visible stream, rather
+ // than a separate million-person allowance for every side of the door.
+ const frameLimit=Math.min(settings.crowdLimit,crowdRenderer?settings.crowdLimit:distantCrowd.length),requested=flows.reduce((sum,flow)=>sum+flow.count,0);
+ if(requested<=frameLimit)flows.forEach(flow=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,flow.count,flow.outward,flow.offset));
+ else if(frameLimit>0&&flows.length){
+  const minimum=Math.max(1,Math.floor(frameLimit/flows.length*.1)),assigned=flows.map(flow=>Math.min(flow.count,minimum)),base=assigned.reduce((sum,count)=>sum+count,0),remaining=Math.max(0,frameLimit-base),weights=flows.map((flow,i)=>Math.max(0,flow.count-assigned[i])),weightTotal=weights.reduce((sum,weight)=>sum+weight,0),shares=[];
+  let allocated=base;
+  if(weightTotal>0)for(let i=0;i<flows.length;i++){let exact=remaining*weights[i]/weightTotal,whole=Math.floor(exact);assigned[i]+=whole;allocated+=whole;shares.push({i,fraction:exact-whole})}
+  shares.sort((a,b)=>b.fraction-a.fraction||a.i-b.i);
+  for(let i=0;allocated<frameLimit&&i<shares.length;i++,allocated++)assigned[shares[i].i]++;
+  flows.forEach((flow,i)=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,Math.min(flow.count,assigned[i]),flow.outward,flow.offset));
+ }
 }
 
 function smoothstep01(value){let t=Math.max(0,Math.min(1,value));return t*t*(3-2*t)}
