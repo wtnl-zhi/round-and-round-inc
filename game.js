@@ -157,13 +157,13 @@ let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[],
 let prizeAnimation=S.prizePending&&typeof S.prizePending==='object'?{...S.prizePending,resultAngle:angle}:null;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
- {id:'promotion',key:'1',name:'宣传',icon:'◖',base:60,scale:1.55,desc:'增加来客'},
- {id:'gear',key:'2',name:'齿轮',icon:'⚙',base:5,scale:1.65,desc:'提高转动力'},
- {id:'flywheel',key:'3',name:'飞轮',icon:'◉',base:50,scale:1.8,desc:'储存手动力并延长转动'},
- {id:'auto',key:'4',name:'自动驱动',icon:'◉',base:35,scale:1.7,desc:'自动转门'},
+ {id:'promotion',key:'1',name:'宣传',icon:'◖',base:100,scale:1.55,desc:'增加来客'},
+ {id:'gear',key:'2',name:'齿轮',icon:'⚙',base:20,scale:1.65,desc:'提高转动力'},
+ {id:'flywheel',key:'3',name:'飞轮',icon:'◉',base:25,scale:1.8,desc:'储存手动力并延长转动'},
+ {id:'auto',key:'4',name:'自动驱动',icon:'◉',base:90,scale:1.7,desc:'自动转门'},
  {id:'rebirth',name:'重新开业',icon:'◉',desc:'获得旋转能量'},
- {id:'door',key:'5',name:'扩大门',icon:'⛶',base:65,scale:1.8,desc:'扩大容量'},
- {id:'blade',key:'6',name:'更换叶片',icon:'✣',base:100,scale:2,desc:'更换叶片形状'},
+ {id:'door',key:'5',name:'扩大门',icon:'⛶',base:60,scale:1.8,desc:'扩大容量'},
+ {id:'blade',key:'6',name:'更换叶片',icon:'✣',base:150,scale:2,desc:'更换叶片形状'},
  {id:'fee',key:'7',name:'入场费',icon:'▣',base:25,scale:1.65,desc:'提高收入'},
  {id:'group',key:'9',name:'团体入场',icon:'★',base:150,scale:2,desc:'增加接待人数'},
  {id:'research',name:'流体研究',icon:'▽',base:2500,scale:1.8,desc:'研究旋转门的一般解'}
@@ -180,7 +180,7 @@ const price=u=>Math.floor(u.base*Math.pow(u.scale,S[u.id])*(['promotion','bus','
 function upgradeUnlocked(id){
  if(id==='promotion'||id==='gear')return true;
  if(id==='flywheel')return S.gear>=1||S.flywheel>0;
- if(id==='auto')return S.gear>=2||S.auto>0;
+ if(id==='auto')return true;
  if(id==='door')return S.promotion>=2||S.door>0;
  if(id==='blade')return S.door>=1||S.blade>0;
  if(id==='fee')return S.door>=2||S.fee>0;
@@ -189,6 +189,7 @@ function upgradeUnlocked(id){
  if(id==='research')return perk('flowLab');
  return false;
 }
+function upgradeVisible(id){return ['promotion','gear','flywheel','auto','door','blade'].includes(id)||upgradeUnlocked(id)}
 const toolbarIcons={
  promotion:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l9 5V5l-9 5H3zM7 14l2 6h3l-2-6M19 9c1.4 1 1.4 5 0 6"/></svg>',
  gear:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 2.8h4.8l.6 2.1 1.5.7 1.9-1 3.1 3.1-1 1.9.7 1.5 2.1.6v4.8l-2.1.6-.7 1.5 1 1.9-3.1 3.1-1.9-1-1.5.7-.6 2.1H9.6L9 20.9l-1.5-.7-1.9 1-3.1-3.1 1-1.9-.7-1.5-2.1-.6v-4.8l2.1-.6.7-1.5-1-1.9 3.1-3.1 1.9 1 1.5-.7z" transform="translate(1 -1) scale(.92)"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -230,11 +231,13 @@ function countUpgrade(){S.meta.totalUpgrades=(S.meta.totalUpgrades||0)+1;checkGa
 function say(t){let n=$('#notice');n.textContent=t;n.style.display='block';$('#tip').style.display='none';clearTimeout(say.timer);say.timer=setTimeout(()=>{n.style.display='none';renderUI()},1800)}
 function renderUI(){
  checkGameAchievements();
- $('#hint').hidden=S.meta.controlHintSeen;
- $('#branchLabel').textContent=(S.meta.branch===1?'总店':'第 '+S.meta.branch+' 家分店')+' · '+(S.meta.site==='main'?buildingStage().name:({seaside:'海滨',luxury:'精品店',airport:'机场'}[S.meta.site]||buildingStage().name));
+ // The official opening frame shows the rotor guide and low-traffic badge,
+ // but no floating text prompt over the playfield.
+ $('#hint').hidden=true;
+ $('#branchLabel').hidden=true;$('#branchLabel').style.display='none';
  $('#money').textContent=fmt(S.money); $('#total').textContent=fmt(S.total); $('#rate').textContent=fmt(rate);
  $('#percent').textContent=(S.total/HUMANITY*100).toFixed(6);
- const visibleUpgrades=upgrades.filter(u=>upgradeUnlocked(u.id)),toolbar=$('#toolbar'),layoutKey=visibleUpgrades.map(u=>u.id).join('|');
+ const visibleUpgrades=upgrades.filter(u=>upgradeVisible(u.id)),toolbar=$('#toolbar'),layoutKey=visibleUpgrades.map(u=>u.id).join('|');
  if(layoutKey!==toolbarLayoutKey){
   toolbar.innerHTML=visibleUpgrades.map(u=>`<div class="item ${u.id==='rebirth'?'rebirth':''}"><button data-id="${u.id}" aria-label="${u.name}">${toolbarIcons[u.id]||u.icon}</button>${u.key?`<span class="num">${u.key}</span>`:''}<span class="new-badge" aria-hidden="true">NEW</span><span class="name">${u.name}</span><span class="cost"></span></div>`).join('');
   toolbarLayoutKey=layoutKey;
@@ -248,8 +251,8 @@ function renderUI(){
  let visitorStatus=toolbar.querySelector('.visitor-status');
  if(!visitorStatus){visitorStatus=document.createElement('span');visitorStatus.className='visitor-status';visitorStatus.textContent='需要访客';visitorStatus.setAttribute('aria-live','polite');toolbar.append(visitorStatus)}
  for(let u of visibleUpgrades){
-  const b=toolbar.querySelector(`[data-id="${u.id}"]`),reb=u.id==='rebirth',routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(),groupMax=u.id==='group'&&S.group>=groupAdmissionCap(),c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u),can=!groupMax&&(reb||routeMenu||S.money>=c);
-  const badge=b.parentElement.querySelector('.new-badge');badge.hidden=S[u.id]>0;
+  const b=toolbar.querySelector(`[data-id="${u.id}"]`),reb=u.id==='rebirth',routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(),groupMax=u.id==='group'&&S.group>=groupAdmissionCap(),c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u),can=upgradeUnlocked(u.id)&&!groupMax;
+  const badge=b.parentElement.querySelector('.new-badge');badge.hidden=S[u.id]>0||['promotion','gear','auto','rebirth'].includes(u.id);
   const skipped=perk('adminTeam')&&(S.meta.adminSkips||[]).includes(u.id),description=u.id==='blade'?'叶片：'+bladeShapeName():u.desc;
   b.disabled=!can;b.className=skipped?'admin-skipped':'';b.title=`${description} · ${upgradeEffectPreview(u.id)}${skipped?' · 行政团队已跳过':''}`;b.setAttribute('aria-label',u.name);
   b.parentElement.querySelector('.cost').textContent=groupMax?'Max':reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c));
@@ -747,6 +750,11 @@ function drawCrankWheel(x,y,r,a){
  ctx.beginPath();ctx.ellipse(outer-gripW*.22,0,gripW*.12,gripH*.28,0,0,Math.PI*2);ctx.fillStyle='#777';ctx.fill();
  ctx.restore();
 }
+function drawStageBadge(x,y,r){
+ ctx.save();ctx.translate(x+r*.52,y+r*1.29);ctx.rotate(-.11);
+ ctx.beginPath();ctx.roundRect(-24,-12,48,24,4);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.stroke();
+ ctx.fillStyle='#111';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('LV.'+(S.door+1),0,1);ctx.textAlign='start';ctx.textBaseline='alphabetic';ctx.restore();
+}
 function drawStation(sx,sy,scale=1){
  ctx.save();ctx.translate(sx,sy);ctx.transform(1,.36,-.45,.5,0,0);ctx.scale(scale,scale);
  ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.fillRect(-42,-34,84,68);ctx.strokeRect(-42,-34,84,68);
@@ -935,6 +943,10 @@ function draw(){
  // The near wall is part of the doorway's depth. Draw it before passengers so
  // a visitor being carried by a blade does not disappear behind the wall.
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
+ // Keep the occupancy tag behind visitors. It sits over the rotor's upper-left
+ // quadrant, where a passenger is commonly carried after contacting a blade.
+ let insideCount=people.filter(p=>p.state==='inside').length;
+ if(insideCount){let lx=x-r*.76,ly=y-r*.67,label=doorCounterLabel(insideCount);ctx.font='12px system-ui';let labelWidth=ctx.measureText(label).width;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-5,ly-14,labelWidth+25,24,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ellipse(lx+4,ly-3,2.2,2.2,'#111');line(lx+4,ly-.5,lx+4,ly+5,1.4);line(lx+4,ly+1,lx+1,ly+4,1);line(lx+4,ly+1,lx+7,ly+4,1);line(lx+4,ly+5,lx+2,ly+8,1);line(lx+4,ly+5,lx+6,ly+8,1);ctx.fillText(label,lx+13,ly+4)}
  for(let p of people)if(p.state==='inside'){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);person(px,py,guestScale(p,r),0,guestWalkPhase(p),p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
  for(let load of deliveryLoads)drawDeliveryLoad(x+load.x*r,y+load.y*r*GROUND_Y_SCALE,Math.max(1,r/100),load.rot);
  let crankActive=drag!==null||space||controllerHold||manualPending>0;
@@ -977,11 +989,10 @@ function draw(){
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
  if(crankActive||!S.meta.controlHintSeen){
   ctx.save();ctx.strokeStyle='#222';ctx.lineWidth=Math.max(1.4,r*.004);
-  for(let i=0;i<18;i++){let center=i*Math.PI/9;ctx.beginPath();ctx.ellipse(x,y,r*1.27,r*1.27*GROUND_Y_SCALE,0,center-.055,center+.055);ctx.stroke()}
+  for(let i=0;i<18;i++){let center=-Math.PI/2+(i+.5)*(Math.PI/2/18);ctx.beginPath();ctx.ellipse(x,y,r*1.05,r*.72,0,center-.026,center+.026);ctx.stroke()}
   ctx.restore();
  }
- // Door level is anchored to the world instead of the viewport UI.
- let insideCount=people.filter(p=>p.state==='inside').length;if(insideCount){let lx=x-r*.76,ly=y-r*.67,label=doorCounterLabel(insideCount);ctx.font='12px system-ui';let labelWidth=ctx.measureText(label).width;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-5,ly-14,labelWidth+25,24,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ellipse(lx+4,ly-3,2.2,2.2,'#111');line(lx+4,ly-.5,lx+4,ly+5,1.4);line(lx+4,ly+1,lx+1,ly+4,1);line(lx+4,ly+1,lx+7,ly+4,1);line(lx+4,ly+5,lx+2,ly+8,1);line(lx+4,ly+5,lx+6,ly+8,1);ctx.fillText(label,lx+13,ly+4)}
+ if(S.door===0)drawStageBadge(x,y,r);
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(p.x-13,p.y-13,36,20,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font='bold 11px system-ui';ctx.fillText(p.text,p.x-8,p.y+1)}ctx.globalAlpha=1;ctx.restore();
 }
 function admit(n){n=Math.min(Math.floor(queue),n);if(n<=0)return;queue-=n;awardAdmission(n)}

@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
  assert.deepEqual(await page.evaluate(()=>[0,1,5,9].map(doorBladeCount)),[4,3,6,8],'the maximum turbine has eight leaves as in the official endgame screenshot');
  await page.evaluate(()=>{S.money=10000;S.door=1;queue=0;renderUI();draw()});
  const initial=await page.evaluate(()=>({radius:geo().r,image:canvas.toDataURL()}));await page.locator('[data-id=door]').click();
- assert.equal(await page.evaluate(()=>S.door),2);assert.match(await page.locator('#branchLabel').innerText(),/百货商店/);
+ assert.equal(await page.evaluate(()=>S.door),2);assert.equal(await page.evaluate(()=>buildingStage().name),'百货商店');
  const expanded=await page.evaluate(()=>{draw();return {radius:geo().r,image:canvas.toDataURL()}});
  assert(expanded.radius>initial.radius,'door expands');assert.notEqual(expanded.image,initial.image,'upgraded scene is rendered');
  const collectedStages=await page.evaluate(()=>{S.meta.collections.buildings={};S.door=12;recordBuildingCollection();return Object.keys(S.meta.collections.buildings).sort()});
