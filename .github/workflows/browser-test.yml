@@ -21,6 +21,7 @@ jobs:
       - run: node tests/queue-handoff-visual.cjs
       - run: node tests/renderer-depth.cjs
       - run: node tests/crowd-flow-webgl.cjs
+      - run: node tests/crowd-flow-webgl1.cjs
       - run: node tests/gamepad.cjs
       - run: node tests/progression.cjs
       - run: node tests/events.cjs
