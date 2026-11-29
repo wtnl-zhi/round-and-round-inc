@@ -850,6 +850,7 @@ function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length,con
  return {x:entry.x*.88+offset.x,y:entry.y*.88+offset.y};
 }
 function crowdExitPoint(progress,lane,phase,spread,length=CROWD_MAIN_PATH_LENGTH){
+ if(S.meta.site!=='main'){let offset=crowdPathPoint(EXIT,progress,lane,phase,spread,length);return {x:EXIT.x*1.02+offset.x,y:EXIT.y*1.02+offset.y}}
  let t=Math.max(0,Math.min(1,progress)),t2=t*t,t3=t2*t,fade=smoothstep01(t/.34),p0={x:EXIT.x*1.02,y:EXIT.y*1.02},p1={x:.55,y:-1},p2={x:1.2,y:-1.7},p3={x:length,y:-1.24},u=1-t;
  return {x:u*u*u*p0.x+3*u*u*t*p1.x+3*u*t2*p2.x+t3*p3.x,y:u*u*u*p0.y+3*u*u*t*p1.y+3*u*t2*p2.y+t3*p3.y+(lane*.025+(spread-.5)*.24+Math.sin(t*Math.PI*2+phase)*.018)*fade};
 }
