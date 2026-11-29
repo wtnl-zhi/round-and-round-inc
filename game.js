@@ -518,7 +518,7 @@ function renderWorkshop(){
  let reward=rewardEnergy();$('#workshopSummary').textContent=`◉ ${fmt(S.meta.energy)}　旋转能量 · 本轮可获得 +${fmt(reward)}`;$('#workshopStats').textContent=`重开 ${S.meta.reopens} 次 · 累计接待 ${fmt(S.meta.totalAdmitted)}`;
  $('#perks').innerHTML=perkCategories.map(([category,label])=>`<section class="perk-category"><h3>${label}</h3>${perkDefs.filter(p=>p.category===category).map(p=>{let level=perk(p.id),cost=p.base*Math.pow(2,level),maxed=level>=(p.max??Infinity);return `<button data-perk="${p.id}" ${S.meta.energy<cost||maxed?'disabled':''}><span class="perk-icon">${perkIcons[p.id]||'◉'}</span><span class="perk-copy"><b>${p.name} · Lv.${level}</b><small>${p.desc} · ${maxed?'已满级':fmt(cost)+' 能量'}</small></span></button>`}).join('')}</section>`).join('');
  document.querySelectorAll('[data-perk]').forEach(b=>b.onclick=()=>{let p=perkDefs.find(x=>x.id===b.dataset.perk),cost=p.base*Math.pow(2,perk(p.id));if(S.meta.energy>=cost&&perk(p.id)<(p.max??Infinity)){S.meta.energy-=cost;S.meta.perks[p.id]=perk(p.id)+1;save();renderWorkshop()}});
- $('#reopen').disabled=reward<1;$('#reopen').textContent=`重新开业 · +${fmt(reward)} 能量`;
+ $('#reopen').disabled=reward<1;$('#reopen').textContent='重新开业';
 }
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
