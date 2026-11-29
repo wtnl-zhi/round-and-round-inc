@@ -906,10 +906,12 @@ function drawWaitingCrowd(x,y,r){
 }
 
 function drawForegroundQueue(x,y,r){
+ let walkers=[];
  for(let i=0;i<foregroundQueueCount;i++){
   let id=foregroundQueueOffset+i,p=crowdPerson(id),flow=crowdFlowProgress(id,false,time,true,crowdMainSpacing(),foregroundQueueOffset),lane=(id&1)?1:-1,point=crowdVisitorPoint(ENTRY,ENTRY,flow,lane,p.phase,p.v,CROWD_MAIN_PATH_LENGTH),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
-  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)drawCrowdSprite(px,py,crowdWalkerScale(flow,foregroundQueueCount),p.phase);
+  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)walkers.push({px,py,flow,phase:p.phase,id});
  }
+ walkers.sort((a,b)=>a.py-b.py||a.id-b.id);for(let p of walkers)drawCrowdSprite(p.px,p.py,crowdWalkerScale(p.flow,foregroundQueueCount),p.phase);
 }
 
 function smoothstep01(value){let t=Math.max(0,Math.min(1,value));return t*t*(3-2*t)}
@@ -980,10 +982,16 @@ function draw(){
  if(S.meta.site==='main'&&stage.level>=4){drawSubwayEntrance(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawSubwayEntrance(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  else if(S.meta.site==='airport'&&detail>=2){drawStation(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawStation(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  ellipse(x+5,y+13,r*1.02,r*.64,'#eee');ellipse(x,y,r,r*GROUND_Y_SCALE,'#fff');drawForegroundQueue(x,y,r);
- // Visitors on the floor must be drawn after the white floor disc. The door
- // leaves below then occlude them naturally as they walk into the rotor.
- for(let p of people)if(p.state==='approach'){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,approachGuestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
+ // Keep visitors on the floor above the white disc and sort them by depth.
+ const approachVisitors=people.filter(p=>p.state==='approach').sort((a,b)=>a.y-b.y);
+ for(let p of approachVisitors){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,approachGuestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
+ const insideVisitors=people.filter(p=>p.state==='inside').sort((a,b)=>a.y-b.y);
+ // Keep the passenger tag behind riders while allowing the blades to occlude
+ // the far-side layer along with the tag.
+ let insideCount=insideVisitors.length;
+ if(insideCount){let lx=x-r*.76,ly=y-r*.67,label=doorCounterLabel(insideCount);ctx.font='12px system-ui';let labelWidth=ctx.measureText(label).width;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-5,ly-14,labelWidth+25,24,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ellipse(lx+4,ly-3,2.2,2.2,'#111');line(lx+4,ly-.5,lx+4,ly+5,1.4);line(lx+4,ly+1,lx+1,ly+4,1);line(lx+4,ly+1,lx+7,ly+4,1);line(lx+4,ly+5,lx+2,ly+8,1);line(lx+4,ly+5,lx+6,ly+8,1);ctx.fillText(label,lx+13,ly+4)}
+ for(let p of insideVisitors)if(p.y<0){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
  // Door leaves rise above the ground plane and rotate with the axle.
  let bladeCount=doorBladeCount(),height=Math.max(15,r*.13);
  for(let i=0;i<bladeCount;i++){
@@ -997,11 +1005,8 @@ function draw(){
  // The near wall is part of the doorway's depth. Draw it before passengers so
  // a visitor being carried by a blade does not disappear behind the wall.
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
- // Keep the occupancy tag behind visitors. It sits over the rotor's upper-left
- // quadrant, where a passenger is commonly carried after contacting a blade.
- let insideCount=people.filter(p=>p.state==='inside').length;
- if(insideCount){let lx=x-r*.76,ly=y-r*.67,label=doorCounterLabel(insideCount);ctx.font='12px system-ui';let labelWidth=ctx.measureText(label).width;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-5,ly-14,labelWidth+25,24,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ellipse(lx+4,ly-3,2.2,2.2,'#111');line(lx+4,ly-.5,lx+4,ly+5,1.4);line(lx+4,ly+1,lx+1,ly+4,1);line(lx+4,ly+1,lx+7,ly+4,1);line(lx+4,ly+5,lx+2,ly+8,1);line(lx+4,ly+5,lx+6,ly+8,1);ctx.fillText(label,lx+13,ly+4)}
- for(let p of people)if(p.state==='inside'){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
+ // Near-side riders render in front of the front wall and rotor.
+ for(let p of insideVisitors)if(p.y>=0){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
  for(let load of deliveryLoads)drawDeliveryLoad(x+load.x*r,y+load.y*r*GROUND_Y_SCALE,Math.max(1,r/100),load.rot);
  let crankActive=drag!==null||space||controllerHold||manualPending>0;
  let mouseDrawing=drag!==null&&sinceDragMove<=.2,crankAngle=mouseDrawing?drag:angle;
@@ -1038,7 +1043,8 @@ function draw(){
    ellipse(-length/2+12,12,4,4,'#111');ellipse(length/2-12,12,4,4,'#111');
   }ctx.restore();
  }
- for(let p of people)if(p.state==='exit'||p.state==='flying'){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r,.42),p.rot||0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
+ const departingVisitors=people.filter(p=>p.state==='exit'||p.state==='flying').sort((a,b)=>a.y-b.y);
+ for(let p of departingVisitors){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r,.42),p.rot||0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
  for(let bag of flyingSuitcases)drawSuitcase(x+bag.x*r,y+bag.y*r*GROUND_Y_SCALE,Math.max(.7,r/220),bag.rot);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
  if(crankActive||!S.meta.controlHintSeen){
