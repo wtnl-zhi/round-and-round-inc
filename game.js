@@ -463,7 +463,7 @@ const perkDefs=[
  {id:'spareMotor',category:'opening',name:'备用马达',desc:'开业时自动驱动升至 Lv.1',base:4,max:1},
  {id:'flywheel',category:'opening',name:'飞轮仓库',desc:'开业时自带 Lv.1 飞轮',base:6,max:1},
  {id:'feeNegotiation',category:'opening',name:'票价谈判',desc:'入场费乘数提升',base:11.25,max:10},
- {id:'crank',category:'crank',name:'手摇大师',desc:'手动转门时入场费提高；Lv.3 +80%',base:10,max:10},
+ {id:'crank',category:'crank',name:'手摇大师',desc:'手动转门时入场费提高；Lv.3 +80%',base:3.75,max:10},
  {id:'comboBoost',category:'crank',name:'甩飞连击',desc:'连击收入加成上限提高；Lv.3 +40%',base:6.25,max:5},
  {id:'breathing',category:'crank',name:'喘息空间',desc:'连击持续时间延长；每级 +0.3 秒',base:6,max:3},
  {id:'flywheelMastery',category:'crank',name:'飞轮精通',desc:'松手后的滑行时间延长；Lv.3 ×2.44',base:7.5,max:4},
