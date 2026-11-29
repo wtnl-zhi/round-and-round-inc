@@ -883,6 +883,7 @@ function crowdPerson(id,identitySalt=0){return {u:crowdNoise(id*2+1+identitySalt
 function crowdSpecies(id){let roll=crowdNoise(id+37000);return roll<.045?['cat','fox','wolf'][Math.min(2,Math.floor(roll/.015))]:''}
 function crowdGiant(id){return S.meta.branch>=2&&crowdNoise(id+47000)<.008*(perk('giantInvitation')?3:1)*(contract('giantRegulars')?2:1)}
 function crowdMainSpawnRate(){return (3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1)}
+function crowdMainRearPopulation(){return Math.max(MAIN_REAR_STREAM_COUNT,Math.ceil(Math.max(0,rate)/(60*CROWD_EXIT_RATE)))}
 function crowdMainGroupSize(){return Math.pow(2,Math.min(S.group,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3)))}
 function crowdMainSpacing(){
  let pressure=Math.max(0,queue/1000),backlogRamp=Math.max(0,Math.min(1,(pressure-1)/49)),compression=Math.pow(1+pressure,1+.5*backlogRamp),groupSize=crowdMainGroupSize();
@@ -996,7 +997,7 @@ function drawWaitingCrowd(x,y,r){
   crowdPointCount=foregroundQueueCount;
   let remainingQueue=Math.max(0,Math.floor(walkInQueue)-foregroundQueueCount);
   if(remainingQueue)addFlow({x:0,y:0},ENTRY,remainingQueue,false,foregroundQueueOffset+foregroundQueueCount,CROWD_MAIN_PATH_LENGTH,false,true,false,foregroundQueueOffset);
-  addFlow({x:0,y:0},ENTRY,MAIN_REAR_STREAM_COUNT,true,MAIN_REAR_STREAM_OFFSET,CROWD_REAR_PATH_LENGTH,false,false,true);
+  addFlow({x:0,y:0},ENTRY,crowdMainRearPopulation(),true,MAIN_REAR_STREAM_OFFSET,CROWD_REAR_PATH_LENGTH,false,false,true);
  }else addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,left,false,0,3.55);
  if(right)addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,right,false,12011);
  if(helicopter){let sideA=Math.ceil(helicopter*.5),sideB=helicopter-sideA;addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,sideA,false,24013);addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,sideB,false,30017)}
