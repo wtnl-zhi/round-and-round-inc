@@ -450,7 +450,7 @@ const perkDefs=[
  {id:'expansionPermit',category:'scale',name:'扩建许可',desc:'门店扩建上限 +4 级',base:180,max:1},
  {id:'flowLab',category:'scale',name:'流体实验室',desc:'解锁本轮的一般解流体研究',base:240,max:1},
  {id:'bulkApproval',category:'office',name:'批量审批',desc:'按住升级按钮即可连续购买',base:100,max:1},
- {id:'adminTeam',category:'office',name:'行政团队',desc:'按 C 自动购买可买到的最低价升级',base:140,max:1},
+ {id:'adminTeam',category:'office',name:'行政团队',desc:'按 C 自动购买可买到的最低价升级',base:150,max:1},
  {id:'patentRoyalties',category:'office',name:'专利版税',desc:'重新开业获得的旋转能量增加 40%',base:270,max:5},
  {id:'deliveryContract',category:'office',name:'大型配送合同',desc:'每 5 分钟送来一批大货物；配送完成后发放 5 分钟收入，快速转门可获最高 ×4 小费',base:300,max:1},
  {id:'adDrone',category:'office',name:'广告无人机',desc:'自动追踪并戳破街上的广告气球',base:180,max:1}
@@ -483,7 +483,7 @@ function autoMultiplier(){return (1+perk('motor')*.2)*(1+contract('handsOff')*.2
 function automaticTargetSpeed(){return Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(repairTime>0?1.5:1)))}
 function siteWindFactor(){return S.meta.site==='seaside'?1+Math.sin(time/15)*.25:1}
 function effectiveRotation(radians){return radians*siteWindFactor()}
-function rewardEnergy(){return Math.floor(Math.sqrt(S.total/1000)*(1+.4*perk('patentRoyalties')))}
+function rewardEnergy(){return Math.floor(Math.pow(S.total/1000,.65)*(1+.4*perk('patentRoyalties')))}
 function openWorkshop(){paused=true;clearManualInput();$('#workshopModal').classList.add('open');renderWorkshop()}
 function renderWorkshop(){
  let reward=rewardEnergy();$('#workshopSummary').textContent=`◉ ${fmt(S.meta.energy)}　旋转能量 · 本轮可获得 +${fmt(reward)}`;$('#workshopStats').textContent=`重开 ${S.meta.reopens} 次 · 累计接待 ${fmt(S.meta.totalAdmitted)}`;
