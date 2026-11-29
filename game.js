@@ -1320,7 +1320,7 @@ function simulateCrowd(dt,startAngle,omega){
 // visitor to every other visitor. Door collisions remain the authority for
 // whether an inside visitor can cross a blade or the outer wall.
 function resolveVisitorContacts(finalAngle){
- const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=maxRadius*2.2,grid=new Map(),before=new Map(),cellKey=(gx,gy)=>(gx+32768)*65536+(gy+32768);
+ const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=PERSON_RADIUS*2.2,reach=Math.max(1,Math.ceil(maxRadius*2/cell)),grid=new Map(),before=new Map(),cellKey=(gx,gy)=>(gx+32768)*65536+(gy+32768);
  for(let p of people)if(p.state==='inside')before.set(p,{x:p.x,y:p.y});
  for(let i=0;i<people.length;i++){
   let p=people[i];if(p.state!=='inside'&&p.state!=='approach')continue;
@@ -1331,7 +1331,7 @@ function resolveVisitorContacts(finalAngle){
    if(screenX < -48 || screenX > innerWidth+48 || screenY < -48 || screenY > innerHeight+48)continue;
   }
   let gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell);
-  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+  for(let dx=-reach;dx<=reach;dx++)for(let dy=-reach;dy<=reach;dy++){
    let bucket=grid.get(cellKey(gx+dx,gy+dy));if(!bucket)continue;
    for(let q of bucket){
     let rp=p.bodyRadius||PERSON_RADIUS,rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d2=x*x+y*y,min=rp+rq;

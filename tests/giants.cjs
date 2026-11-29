@@ -7,6 +7,8 @@ const assert=require('node:assert/strict');
  const first=await page.evaluate(()=>{S.meta.branch=1;queue=0;specialQueue=[];startEvent('giant');return {queue,specials:specialQueue.length}});assert.deepEqual(first,{queue:0,specials:0},'giants start with the second branch');
  const queued=await page.evaluate(()=>{S.meta.branch=2;startEvent('giant');let q=queue;spawnVisitor();return {q,special:specialQueue.length,visitor:people[0]}});
  assert.equal(queued.q,1);assert.equal(queued.visitor.special,'giant');assert.equal(queued.visitor.bodyRadius,.15);assert.equal(queued.visitor.weight,1);
+ const broadphase=await page.evaluate(()=>{let giant={state:'approach',x:.15,y:0,bodyRadius:.15},group={state:'approach',x:.41,y:0,bodyRadius:.12};people=[giant,group];resolveVisitorContacts(0);return Math.hypot(giant.x-group.x,giant.y-group.y)});
+ assert(broadphase>=.27,'the fixed-size collision grid searches enough neighbouring cells for a giant and a group body');
  const probability=await page.evaluate(()=>{
   let id=0;while(id<100000){let roll=crowdNoise(id+47000);if(roll>=.008&&roll<.024)break;id++}let out={id,roll:crowdNoise(id+47000)};S.meta.branch=2;queue=10;specialQueue=[];people=[];S.meta.perks={};S.meta.contracts={};crowdQueueOffset=id;spawnVisitor();out.base=people[0].special==='giant';
   queue=10;people=[];specialQueue=[];crowdQueueOffset=id;S.meta.perks={giantInvitation:1};S.meta.contracts={};spawnVisitor();out.invitation=people[0].special==='giant';
