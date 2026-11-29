@@ -703,6 +703,17 @@ function renderCollection(){
 }
 recordBuildingCollection();recordBladeCollection();
 function drawHub(x,y,r,count){
+ if(S.blade===0){
+  // The opening straight-blade rotor uses the small upright spindle shown in
+  // the first gameplay frames. The larger radial bearing appears with the
+  // first blade replacement.
+  let half=r*.045,depth=r*.22;
+  ctx.beginPath();ctx.moveTo(x-half,y-1);ctx.lineTo(x-half,y+depth);ctx.quadraticCurveTo(x,y+depth+half*.2,x+half,y+depth);ctx.lineTo(x+half,y-1);ctx.closePath();ctx.fillStyle='#e9e9e9';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=1.4;ctx.stroke();
+  line(x+half*.45,y+1,x+half*.45,y+depth-1,1,'#aaa');
+  ellipse(x,y+depth,half,half*.3,'#ddd','#111',1.1);
+  ellipse(x,y,r*.085,r*.062,'#fff','#111',1.8);
+  return;
+ }
  ellipse(x,y,r*.21,r*.21*GROUND_Y_SCALE,'#eee','#111',3);
  ellipse(x,y,r*.15,r*.15*GROUND_Y_SCALE,'#fff','#111',2);
  for(let i=0;i<count;i++){
@@ -984,7 +995,7 @@ function bladePoints(level=S.blade){
  });
 }
 function bladeHalfWidth(t){
- if(S.blade===0)return .018;
+ if(S.blade===0)return .06;
  if(S.blade<3)return .025+.085*t;
  if(S.blade<6)return .035+.06*Math.sin(Math.PI*t);
  if(S.blade<9)return .025+.045*t;
