@@ -510,7 +510,9 @@ function autoMultiplier(){return (1+perk('motor')*.2)*(1+contract('handsOff')*.2
 function automaticTargetSpeed(){return Math.max(0,Math.min(10,S.auto*.65*autoMultiplier()*(repairTime>0?1.5:1)))}
 function siteWindFactor(){return S.meta.site==='seaside'?1+Math.sin(time/15)*.25:1}
 function effectiveRotation(radians){return radians*siteWindFactor()}
-function rewardEnergy(){return Math.floor(Math.pow(S.total/1000,.65)*(1+.4*perk('patentRoyalties')))}
+// Calibrated to the official workshop capture: 403M admitted with Patent Royalties Lv.3 shows +860.
+// Keep the 0.65 exponent documented in the 1.0.1 balance notes (doubling people gives about 1.57× energy).
+function rewardEnergy(){return S.total>0?Math.max(1,Math.floor(.08884387459548755*Math.pow(S.total/1000,.65)*(1+.4*perk('patentRoyalties')))):0}
 function openWorkshop(){paused=true;clearManualInput();$('#workshopModal').classList.add('open');renderWorkshop()}
 function renderWorkshop(){
  let reward=rewardEnergy();$('#workshopSummary').textContent=`◉ ${fmt(S.meta.energy)}　旋转能量 · 本轮可获得 +${fmt(reward)}`;$('#workshopStats').textContent=`重开 ${S.meta.reopens} 次 · 累计接待 ${fmt(S.meta.totalAdmitted)}`;

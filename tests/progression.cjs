@@ -5,12 +5,12 @@ const assert=require('node:assert/strict');
  const page=await browser.newPage({viewport:{width:1366,height:900}}), errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.goto(process.env.GAME_URL||'http://localhost:8765');
  // A pre-workshop save is migrated once, preserving its existing bonus and progress.
- await page.evaluate(()=>localStorage.setItem('rounddoor-v2',JSON.stringify({money:500,total:100000,rebirth:7})));await page.reload();
- assert.equal(await page.evaluate(()=>S.meta.energy),7);assert.equal(await page.evaluate(()=>S.rebirth),7);assert.equal(await page.evaluate(()=>S.total),100000);
+ await page.evaluate(()=>localStorage.setItem('rounddoor-v2',JSON.stringify({money:500,total:500000,rebirth:7})));await page.reload();
+ assert.equal(await page.evaluate(()=>S.meta.energy),7);assert.equal(await page.evaluate(()=>S.rebirth),7);assert.equal(await page.evaluate(()=>S.total),500000);
  await page.locator('[data-id=rebirth]').click();assert(await page.locator('#workshopModal').isVisible());
- await page.locator('#reopen').click();assert.equal(await page.evaluate(()=>S.meta.energy),26);assert.equal(await page.evaluate(()=>S.total),0);
- await page.locator('[data-perk=opening]').click();assert.equal(await page.evaluate(()=>S.meta.energy),16);assert.equal(await page.evaluate(()=>S.meta.perks.opening),1);
- await page.locator('#closeWorkshop').click();await page.reload();assert.equal(await page.evaluate(()=>S.meta.energy),16);assert.equal(await page.evaluate(()=>S.meta.perks.opening),1);
+ await page.locator('#reopen').click();assert.equal(await page.evaluate(()=>S.meta.energy),12);assert.equal(await page.evaluate(()=>S.total),0);
+ await page.locator('[data-perk=opening]').click();assert.equal(await page.evaluate(()=>S.meta.energy),2);assert.equal(await page.evaluate(()=>S.meta.perks.opening),1);
+ await page.locator('#closeWorkshop').click();await page.reload();assert.equal(await page.evaluate(()=>S.meta.energy),2);assert.equal(await page.evaluate(()=>S.meta.perks.opening),1);
  // Opening funds are paid only when a new run starts, not again on reload.
  await page.evaluate(()=>{S.total=1000;save();renderUI()});await page.locator('[data-id=rebirth]').click();await page.locator('#reopen').click();assert.equal(await page.evaluate(()=>S.money),50);await page.locator('#closeWorkshop').click();await page.reload();assert.equal(await page.evaluate(()=>S.money),50);
  // Finishing a branch grants one point, records the run and offers a selectable contract and site.
