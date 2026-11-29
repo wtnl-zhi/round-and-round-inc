@@ -8,7 +8,7 @@ const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=0;
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=30000,CROWD_HANDOFF_QUEUE_SIZE=12;
-const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_REAR_AMBIENT_BASE=12,CROWD_REAR_AMBIENT_SHARE=.2,CROWD_REAR_AMBIENT_SEED=110000,CROWD_REAR_IDENTITY_SALT=173,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
+const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_REAR_AMBIENT_BASE=6,CROWD_REAR_AMBIENT_SHARE=.2,CROWD_REAR_AMBIENT_SEED=110000,CROWD_REAR_IDENTITY_SALT=173,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.95,projectionVersion:3,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
@@ -110,7 +110,7 @@ void main(){
  if(u_exitRoute>0.5){
   ground=vec2(.51+pathFlow*u_length,-.8833459+lane*.035+(v-.5)*.03+sin(pathFlow*6.2831853+phase)*.015);
  }else if(u_backgroundRoute>0.5){
-  float rearY=u_rearBaseY-.12*sin(pathFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(pathFlow*6.2831853+phase)*.018;
+  float rearY=u_rearBaseY-.18*sin(pathFlow*3.14159265)+(v-.5)*.32+lane*.035+sin(pathFlow*6.2831853+phase)*.04;
   ground=vec2((pathFlow-.5)*u_length,rearY);
  }else ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)});
@@ -156,7 +156,7 @@ void main(){
  float side=(lane*pathFlow*(1.2+edge*.35)+(v-.5)*pathFlow*.8+(bend-.5)*pathFlow*.35+sin(pathFlow*8.4+phase)*.06*pathFlow)*laneScale*split*${CROWD_PATH_WIDTH.toFixed(2)};
  vec2 ground;
  if(u_exitRoute>0.5)ground=vec2(.51+pathFlow*u_length,-.8833459+lane*.035+(v-.5)*.03+sin(pathFlow*6.2831853+phase)*.015);
- else if(u_backgroundRoute>0.5){float rearY=u_rearBaseY-.12*sin(pathFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(pathFlow*6.2831853+phase)*.018;ground=vec2((pathFlow-.5)*u_length,rearY);}
+ else if(u_backgroundRoute>0.5){float rearY=u_rearBaseY-.18*sin(pathFlow*3.14159265)+(v-.5)*.32+lane*.035+sin(pathFlow*6.2831853+phase)*.04;ground=vec2((pathFlow-.5)*u_length,rearY);}
  else ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)}),clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
  gl_Position=vec4(clip,0.0,1.0);float depthScale=mix(1.18-pathFlow*.52,.72,u_backgroundRoute);gl_PointSize=u_size*depthScale*(.9+random01(id*7.0+3.0+u_identitySalt)*.2);v_tone=.04+random01(id*13.0+5.0+u_identitySalt)*.13;
@@ -901,15 +901,15 @@ function crowdPathPoint(direction,progress,lane,phase,spread=.5,length=3.55,conv
  return {x:direction.x*along+direction.y*side,y:direction.y*along-direction.x*side};
 }
 function crowdRearBaseY(){
- let {y,r}=geo(),screenMargin=35,maxPathVariation=.12+.12+.025+.018,depth=r*GROUND_Y_SCALE;
- return -Math.min(1.24,Math.max(0,(y-screenMargin)/Math.max(.001,depth)-maxPathVariation));
+ let {y,r}=geo(),screenMargin=35,maxPathVariation=.18+.16+.035+.04,depth=r*GROUND_Y_SCALE;
+ return -Math.min(2.1,Math.max(0,(y-screenMargin)/Math.max(.001,depth)-maxPathVariation));
 }
 function crowdRearAmbientPopulation(){
  let progress=Math.sqrt(Math.max(0,Math.min(1,(S.total||0)/HUMANITY))),limit=Math.max(0,Math.floor(settings.crowdLimit||0));
  return Math.min(limit,Math.max(CROWD_REAR_AMBIENT_BASE,Math.floor(limit*CROWD_REAR_AMBIENT_SHARE*progress)));
 }
 function crowdRearPathPoint(progress,lane,phase,spread=.5,length=CROWD_REAR_PATH_LENGTH){
- let flow=Math.max(0,Math.min(1,progress)),rearY=crowdRearBaseY()-.12*Math.sin(flow*Math.PI)+(spread-.5)*.24+lane*.025+Math.sin(flow*Math.PI*2+phase)*.018;
+ let flow=Math.max(0,Math.min(1,progress)),rearY=crowdRearBaseY()-.18*Math.sin(flow*Math.PI)+(spread-.5)*.32+lane*.035+Math.sin(flow*Math.PI*2+phase)*.04;
  return {x:(flow-.5)*length,y:rearY};
 }
 function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length,convergeAtFar=false){
