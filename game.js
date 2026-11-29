@@ -8,7 +8,7 @@ const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=10000,CROWD_HANDOFF_QUEUE_SIZE=12;
-const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
+const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_EXIT_MERGE_X=1.2,CROWD_EXIT_MERGE_PROGRESS=.4,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.7,projectionVersion:2,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
@@ -105,10 +105,13 @@ void main(){
  float side=(lane*pathFlow*(1.2+edge*.35)+(v-.5)*pathFlow*.8+(bend-.5)*pathFlow*.35+sin(pathFlow*8.4+phase)*.06*pathFlow)*laneScale*split*${CROWD_PATH_WIDTH.toFixed(2)};
  vec2 ground;
  if(u_exitRoute>0.5){
-  float t=pathFlow,t2=t*t,t3=t2*t,fade=smoothstep(0.0,.34,t);
-  vec2 p0=vec2(.51,-.8833459),p1=vec2(.55,-1.0),p2=vec2(1.2,-1.7),p3=vec2(u_length,-1.24);
-  ground=(1.0-3.0*t+3.0*t2-t3)*p0+(3.0*t-6.0*t2+3.0*t3)*p1+(3.0*t2-3.0*t3)*p2+t3*p3;
-  ground.y+=(lane*.025+(v-.5)*.24+sin(t*6.2831853+phase)*.018)*fade;
+  float mergeX=${CROWD_EXIT_MERGE_X.toFixed(2)},mergeAt=${CROWD_EXIT_MERGE_PROGRESS.toFixed(2)},rearLength=${CROWD_REAR_PATH_LENGTH.toFixed(1)},mergeProgress=mergeX/rearLength+.5;
+  float mergeY=-1.24-.12*sin(mergeProgress*3.14159265)+(v-.5)*.24+lane*.025+sin(mergeProgress*6.2831853+phase)*.018;
+  float rearDerivative=-.12*3.14159265*cos(mergeProgress*3.14159265)+.018*6.2831853*cos(mergeProgress*6.2831853+phase);
+  float postSpeed=(u_length-mergeX)/(1.0-mergeAt),q=pathFlow/mergeAt,q2=q*q,q3=q2*q;
+  vec2 p0=vec2(.51,-.8833459),p1=vec2(.55,-1.0),p2=vec2(mergeX-postSpeed*mergeAt/3.0,mergeY-rearDerivative/rearLength*postSpeed*mergeAt/3.0),p3=vec2(mergeX,mergeY);
+  if(pathFlow<mergeAt)ground=(1.0-3.0*q+3.0*q2-q3)*p0+(3.0*q-6.0*q2+3.0*q3)*p1+(3.0*q2-3.0*q3)*p2+q3*p3;
+  else{float x=mergeX+(u_length-mergeX)*(pathFlow-mergeAt)/(1.0-mergeAt),rearFlow=clamp(x/rearLength+.5,0.0,1.0);ground=vec2(x,-1.24-.12*sin(rearFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(rearFlow*6.2831853+phase)*.018);}
  }else if(u_backgroundRoute>0.5){
   float rearY=-1.24-.12*sin(pathFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(pathFlow*6.2831853+phase)*.018;
   ground=vec2((pathFlow-.5)*u_length,rearY);
@@ -841,7 +844,7 @@ function crowdPathPoint(direction,progress,lane,phase,spread=.5,length=3.55,conv
  let side=(lane*flow*(1.2+edge*.35)+(spread-.5)*flow*.8+(bend-.5)*flow*.35+Math.sin(flow*8.4+phase)*.06*flow)*laneScale*split*CROWD_PATH_WIDTH;
  return {x:direction.x*along+direction.y*side,y:direction.y*along-direction.x*side};
 }
-function crowdRearPathPoint(progress,lane,phase,spread=.5,length=CROWD_MAIN_PATH_LENGTH){
+function crowdRearPathPoint(progress,lane,phase,spread=.5,length=CROWD_REAR_PATH_LENGTH){
  let flow=Math.max(0,Math.min(1,progress)),rearY=-1.24-.12*Math.sin(flow*Math.PI)+(spread-.5)*.24+lane*.025+Math.sin(flow*Math.PI*2+phase)*.018;
  return {x:(flow-.5)*length,y:rearY};
 }
@@ -851,8 +854,10 @@ function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length,con
 }
 function crowdExitPoint(progress,lane,phase,spread,length=CROWD_MAIN_PATH_LENGTH){
  if(S.meta.site!=='main'){let offset=crowdPathPoint(EXIT,progress,lane,phase,spread,length);return {x:EXIT.x*1.02+offset.x,y:EXIT.y*1.02+offset.y}}
- let t=Math.max(0,Math.min(1,progress)),t2=t*t,t3=t2*t,fade=smoothstep01(t/.34),p0={x:EXIT.x*1.02,y:EXIT.y*1.02},p1={x:.55,y:-1},p2={x:1.2,y:-1.7},p3={x:length,y:-1.24},u=1-t;
- return {x:u*u*u*p0.x+3*u*u*t*p1.x+3*u*t2*p2.x+t3*p3.x,y:u*u*u*p0.y+3*u*u*t*p1.y+3*u*t2*p2.y+t3*p3.y+(lane*.025+(spread-.5)*.24+Math.sin(t*Math.PI*2+phase)*.018)*fade};
+ let t=Math.max(0,Math.min(1,progress)),mergeX=CROWD_EXIT_MERGE_X,mergeAt=CROWD_EXIT_MERGE_PROGRESS,mergeProgress=mergeX/CROWD_REAR_PATH_LENGTH+.5,merge=crowdRearPathPoint(mergeProgress,lane,phase,spread),postSpeed=(length-mergeX)/(1-mergeAt);
+ if(t>=mergeAt){let x=mergeX+(length-mergeX)*(t-mergeAt)/(1-mergeAt),rearProgress=Math.max(0,Math.min(1,x/CROWD_REAR_PATH_LENGTH+.5));return crowdRearPathPoint(rearProgress,lane,phase,spread)}
+ let q=t/mergeAt,q2=q*q,q3=q2*q,u=1-q,rearDerivative=-.12*Math.PI*Math.cos(mergeProgress*Math.PI)+.018*2*Math.PI*Math.cos(mergeProgress*Math.PI*2+phase),p0={x:EXIT.x*1.02,y:EXIT.y*1.02},p1={x:.55,y:-1},p2={x:mergeX-postSpeed*mergeAt/3,y:merge.y-rearDerivative/CROWD_REAR_PATH_LENGTH*postSpeed*mergeAt/3},p3=merge;
+ return {x:u*u*u*p0.x+3*u*u*q*p1.x+3*u*q2*p2.x+q3*p3.x,y:u*u*u*p0.y+3*u*u*q*p1.y+3*u*q2*p2.y+q3*p3.y};
 }
 function foregroundQueueLayout(population){
  let entries=[],index=0,specialIndex=0,limit=Math.min(Math.floor(Math.max(0,population)),CROWD_HANDOFF_QUEUE_SIZE),groupSize=crowdMainGroupSize(),total=Math.floor(Math.max(0,population));
@@ -914,7 +919,7 @@ function drawWaitingCrowd(x,y,r){
   crowdPointCount=foregroundQueueCount;
   let remainingQueue=Math.max(0,Math.floor(walkInQueue)-foregroundQueueCount);
   if(remainingQueue)addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,remainingQueue,false,foregroundQueueOffset+foregroundQueueCount,CROWD_MAIN_PATH_LENGTH,false,true,false,foregroundQueueOffset);
-  let ambientCount=Math.max(0,Math.floor(left));if(ambientCount)addFlow({x:0,y:0},ENTRY,ambientCount,true,12011,CROWD_MAIN_PATH_LENGTH,false,false,true);
+  let ambientCount=Math.max(0,Math.floor(left));if(ambientCount)addFlow({x:0,y:0},ENTRY,ambientCount,true,12011,CROWD_REAR_PATH_LENGTH,false,false,true);
  }else addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,left,false,0,3.55);
  if(right)addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,right,false,12011);
  if(helicopter){let sideA=Math.ceil(helicopter*.5),sideB=helicopter-sideA;addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,sideA,false,24013);addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,sideB,false,30017)}
