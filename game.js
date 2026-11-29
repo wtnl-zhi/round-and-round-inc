@@ -830,6 +830,11 @@ function crowdExitPoint(progress,lane,phase,spread,length=CROWD_MAIN_PATH_LENGTH
  let offset=crowdPathPoint(EXIT,progress,lane,phase,spread,length);
  return {x:EXIT.x*1.02+offset.x,y:EXIT.y*1.02+offset.y};
 }
+function advanceExitingVisitor(p,dt){
+ p.exitProgress=Math.min(1,(p.exitProgress||0)+CROWD_EXIT_RATE*dt);
+ let point=crowdExitPoint(p.exitProgress,p.exitLane||Math.sign(p.flowLane||p.lane)||1,p.phase||0,p.exitSpread??p.flowSpread??.5);
+ p.x=point.x;p.y=point.y;if(Math.hypot(p.x,p.y)>3)p.state='done';
+}
 function aggregateExitPopulation(total=S.total){
  let physical=people.reduce((sum,p)=>sum+(p.state==='exit'&&Number.isFinite(p.admittedCount)?Math.max(0,p.admittedCount):0),0);
  return Math.max(0,total-physical);
@@ -1220,9 +1225,7 @@ function simulateCrowd(dt,startAngle,omega){
    }
     else if(!carried&&radius>(atExit?1.02:.88)){let limit=atExit?1.02:.88;p.x*=limit/radius;p.y*=limit/radius}
    }else if(p.state==='exit'){
-    p.exitProgress=Math.min(1,(p.exitProgress||0)+CROWD_EXIT_RATE*sub);
-    let point=crowdExitPoint(p.exitProgress,p.exitLane||Math.sign(p.flowLane||p.lane)||1,p.phase||0,p.exitSpread??p.flowSpread??.5);
-    p.x=point.x;p.y=point.y;if(Math.hypot(p.x,p.y)>3)p.state='done';
+    advanceExitingVisitor(p,sub);
    }else if(p.state==='flying'){
     p.flight+=sub;p.x+=p.vx*sub;p.y+=p.vy*sub;p.vy+=1.2*sub;p.rot+=sub*8;
     if(p.flight>1.5){if(p.special){let entry=guestEntry(p);p.state='approach';p.flowLane=Math.sign(p.flowLane||p.lane)||1;p.flowSpread=Number.isFinite(p.flowSpread)?p.flowSpread:.5;p.pathDirection=entry;p.pathLength=3.55;p.pathProgress=.26;p.pathConvergeAtFar=false;let point=crowdVisitorPoint(entry,entry,p.pathProgress,p.flowLane,p.phase||0,p.flowSpread,p.pathLength);p.x=point.x;p.y=point.y;p.rot=0}else{queue+=p.weight;p.state='done'}}
@@ -1507,7 +1510,7 @@ function tick(now){
  pollController(dt);
  if(finaleCamera&&!paused){
   time+=dt;let target=finaleCamera.target;
-  if(target?.state==='exit'){target.x+=EXIT.x*dt*.9;target.y+=EXIT.y*dt*.9;if(Math.hypot(target.x,target.y)>3)target.state='done'}
+  if(target?.state==='exit')advanceExitingVisitor(target,dt);
   advanceFinaleCamera(dt);draw();requestAnimationFrame(tick);return;
  }
  if(!paused){
