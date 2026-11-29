@@ -94,9 +94,9 @@ void main(){
  float edge=.5+.28*sin(flow*12.56+1.2)+.12*sin(flow*31.4+2.4);
  float bend=.5+.38*sin(flow*8.8+3.2)+.12*cos(flow*22.0+1.8);
  float lengthNoise=.5+.35*sin(flow*7.4+5.1)+.15*cos(flow*19.0+1.8);
- float spread=(.42+flow*3.25)*(.78+edge*.42);
- float along=1.45+flow*4.65+(lengthNoise-.5)*.5*flow;
- float side=(v-.5)*2.0*spread+(bend-.5)*.88*flow+sin(flow*8.4+phase)*.035;
+ float spread=(.22+flow*2.35)*(.78+edge*.42);
+ float along=1.08+flow*3.35+(lengthNoise-.5)*.3*flow;
+ float side=(v-.5)*2.0*spread+(bend-.5)*.62*flow+sin(flow*8.4+phase)*.03;
  vec2 ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)});
  vec2 clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
@@ -793,7 +793,7 @@ const crowdSprites=Array.from({length:4},(_,frame)=>{
  return sprite;
 });
 function drawCrowdSprite(x,y,scale,phase){
- let sprite=crowdSprites[Math.floor((time*7+phase)/(Math.PI/2))&3],w=5*scale,h=11*scale;ctx.drawImage(sprite,x-w/2,y-h+2*scale,w,h);
+ let sprite=crowdSprites[Math.floor((time*7+phase)/(Math.PI/2))&3],w=6.5*scale,h=14.5*scale;ctx.drawImage(sprite,x-w/2,y-h+2*scale,w,h);
 }
 function crowdWalkerScale(flow,population){let density=Math.max(.38,1.3-Math.max(0,population-120)*.0076666667);return Math.max(.32,density*(1-Math.max(0,Math.min(1,flow))*.35))}
 const crowdFieldProfiles=Array.from({length:3},(_,profile)=>Array.from({length:9},(_,i)=>crowdNoise(83000+profile*1009+i*2)));
@@ -813,8 +813,8 @@ function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0){
  for(let i=0;i<count;i++){
   let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8;
   let edge=crowdFieldWave(flow,0),bend=crowdFieldWave(flow,1),length=crowdFieldWave(flow,2);
-  let spread=(.42+flow*3.25)*(.78+edge*.42),along=1.45+flow*4.65+(length-.5)*.5*flow;
-  let side=(p.v-.5)*2*spread+(bend-.5)*.88*flow+Math.sin(flow*8.4+p.phase)*.035;
+  let spread=(.22+flow*2.35)*(.78+edge*.42),along=1.08+flow*3.35+(length-.5)*.3*flow;
+  let side=(p.v-.5)*2*spread+(bend-.5)*.62*flow+Math.sin(flow*8.4+p.phase)*.03;
   let px=x+r*(direction.x*along+direction.y*side)+Math.sin(time*1.5+p.phase)*.6;
   let py=y+r*GROUND_Y_SCALE*(direction.y*along-direction.x*side);
   if(px>-30&&px<innerWidth+30&&py>-32&&py<innerHeight+30){let size=(.88+p.phase/6.28*.24)*(1-flow*.38);drawCrowdSprite(px,py,size,p.phase)}
@@ -826,7 +826,7 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0){
  if(count<=240){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed);return}
  let {gl,program,uniforms:u}=crowdRenderer;gl.useProgram(program);
  gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
- gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*9.5);gl.uniform1ui(u.u_seed,seed);
+ gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*17.5);gl.uniform1ui(u.u_seed,seed);
  gl.drawArraysInstanced(gl.POINTS,0,1,count);
 }
 function drawWaitingCrowd(x,y,r){
@@ -849,7 +849,7 @@ function drawWaitingCrowd(x,y,r){
  const frameLimit=Math.min(settings.crowdLimit,crowdRenderer?settings.crowdLimit:distantCrowd.length),requested=flows.reduce((sum,flow)=>sum+flow.count,0);
  if(requested<=frameLimit)flows.forEach(flow=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,flow.count,flow.outward,flow.offset));
  else if(frameLimit>0&&flows.length){
-  const minimum=Math.max(1,Math.floor(frameLimit/flows.length*.1)),assigned=flows.map(flow=>Math.min(flow.count,minimum)),base=assigned.reduce((sum,count)=>sum+count,0),remaining=Math.max(0,frameLimit-base),weights=flows.map((flow,i)=>Math.max(0,flow.count-assigned[i])),weightTotal=weights.reduce((sum,weight)=>sum+weight,0),shares=[];
+  const minimum=Math.max(1,Math.floor(frameLimit/flows.length*.1)),assigned=flows.map(flow=>Math.min(flow.count,minimum)),base=assigned.reduce((sum,count)=>sum+count,0),remaining=Math.max(0,frameLimit-base),weights=flows.map((flow,i)=>Math.sqrt(Math.max(0,flow.count-assigned[i]))),weightTotal=weights.reduce((sum,weight)=>sum+weight,0),shares=[];
   let allocated=base;
   if(weightTotal>0)for(let i=0;i<flows.length;i++){let exact=remaining*weights[i]/weightTotal,whole=Math.floor(exact);assigned[i]+=whole;allocated+=whole;shares.push({i,fraction:exact-whole})}
   shares.sort((a,b)=>b.fraction-a.fraction||a.i-b.i);
