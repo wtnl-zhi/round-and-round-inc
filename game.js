@@ -8,6 +8,7 @@ const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=10000;
+const CROWD_HANDOFF_PROGRESS=.2,CROWD_MAIN_PATH_LENGTH=2.2,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.7,projectionVersion:2,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
@@ -91,7 +92,9 @@ uint hash(uint n){n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;retur
 float random01(uint n){return float(hash(n))/4294967295.0;}
 void main(){
  uint id=uint(gl_InstanceID)+u_seed;float u=random01(id*2u+1u),v=random01(id*2u+2u),phase=random01(id+17000u)*6.2831853;
- float flow=pow(fract(u+u_directionSign*u_time*.0125),1.35);
+ float streamRate=u_directionSign>0.0?${CROWD_EXIT_RATE.toFixed(2)}:${CROWD_STREAM_RATE.toFixed(2)};
+ float flow=fract(u+u_directionSign*u_time*streamRate);
+ if(u_directionSign<0.0)flow=mix(${CROWD_HANDOFF_PROGRESS.toFixed(2)},1.0,flow);
  float edge=.5+.28*sin(flow*12.56+1.2)+.12*sin(flow*31.4+2.4);
  float bend=.5+.38*sin(flow*8.8+3.2)+.12*cos(flow*22.0+1.8);
  float lane=(id&1u)==0u?-1.0:1.0;
@@ -154,7 +157,7 @@ S.meta.totalEarned=Number.isFinite(S.meta.totalEarned)?S.meta.totalEarned:0;
 
 let speed=0, angle=INITIAL_DOOR_ANGLE, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, controllerHold=false,gamepadButtons=Object.create(null),gamepadRepeat=0,paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
 let crowdOverloadSeconds=0,crowdWarningCooldown=0;
-let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0,crowdSpawnSerial=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0,finaleCamera=null;
+let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0,crowdSpawnSerial=0,crowdQueueOffset=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0,finaleCamera=null;
 let prizeAnimation=S.prizePending&&typeof S.prizePending==='object'?{...S.prizePending,resultAngle:angle}:null;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
@@ -498,7 +501,7 @@ function renderWorkshop(){
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
  S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;let regularStart=perk('regulars')||contract('regulars');S.promotion=regularStart?2:0;if(regularStart)S.bus=S.train=S.plane=2;
- queue=12;speed=0;angle=INITIAL_DOOR_ANGLE;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;crowdSpawnSerial=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.prizePending=null;prizeAnimation=null;$('#prizeOverlay')?.classList.remove('open','spinning','result');S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;S.meta.autoOnlySeconds=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
+ queue=12;speed=0;angle=INITIAL_DOOR_ANGLE;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;crowdSpawnSerial=0;crowdQueueOffset=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.prizePending=null;prizeAnimation=null;$('#prizeOverlay')?.classList.remove('open','spinning','result');S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;S.meta.autoOnlySeconds=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;unlockAchievement('reopen',true);if(meta.fastRunPending>=1)unlockAchievement('threeMinuteShop',true);if(meta.fastRunPending>=2)unlockAchievement('oneMinuteShop',true);meta.fastRunPending=0;checkGameAchievements(true);resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
@@ -543,6 +546,7 @@ function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false,species=''){
  ctx.restore();
 }
 function guestScale(p,r,multiplier=1){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?2.2:riding?1.3:1,depth=1+Math.max(-.12,Math.min(.12,(p.y||0)*.12));return 1.4*settings.zoom*size*depth*multiplier}
+function approachGuestScale(p,r){let progress=Math.max(0,Math.min(1,Number(p.pathProgress)||0)),streamScale=Number.isFinite(p.approachSpeed)? .42+.58*(1-progress):1;return guestScale(p,r)*streamScale}
 function guestGroupMemberCount(weight){return Math.min(5,Math.max(1,Math.ceil(Math.log2(Math.max(1,Number(weight)||1)+1))))}
 // These companion silhouettes move with one representative body; its larger
 // collider covers the group so the rotor catches the whole visible cluster.
@@ -792,10 +796,13 @@ function drawDeliveryLoad(x,y,scale=1,rotation=0){
  ctx.beginPath();ctx.moveTo(3,-1);ctx.lineTo(15,-8);ctx.lineTo(15,5);ctx.lineTo(3,12);ctx.closePath();ctx.fillStyle='#f7f7f7';ctx.fill();ctx.stroke();
  line(-7,-4,-7,1,1,'#777');line(-3,-5,4,-2,1,'#777');ctx.restore();
 }
-// Distant crowds are aggregate sprites. Near-door visitors become individual
-// colliding agents while waiting and admitted populations remain visible on both sides.
+// Distant crowds are aggregate sprites. The main queue's leading identities
+// transfer into live visitors, preserving their animated position and pace.
 function crowdNoise(n){n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);return ((n^(n>>>16))>>>0)/4294967296}
 const distantCrowd=Array.from({length:20000},(_,i)=>({u:crowdNoise(i*2+1),v:crowdNoise(i*2+2),phase:crowdNoise(i+17000)*6.28}));
+function crowdPerson(id){return {u:crowdNoise(id*2+1),v:crowdNoise(id*2+2),phase:crowdNoise(id+17000)*6.28}}
+function crowdFlowRaw(id,outward=false,at=time){let value=crowdNoise(id*2+1)+(outward?1:-1)*at*(outward?CROWD_EXIT_RATE:CROWD_STREAM_RATE);return value-Math.floor(value)}
+function crowdFlowProgress(id,outward=false,at=time){let flow=crowdFlowRaw(id,outward,at);return outward?flow:CROWD_HANDOFF_PROGRESS+(1-CROWD_HANDOFF_PROGRESS)*flow}
 const crowdSprites=Array.from({length:4},(_,frame)=>{
  let sprite=document.createElement('canvas');sprite.width=24;sprite.height=32;let c=sprite.getContext('2d'),step=[-2,-.7,.7,2][frame];
  c.fillStyle='#d8d8d8';c.beginPath();c.ellipse(13,28,7.5,2,0,0,Math.PI*2);c.fill();c.lineCap='round';c.strokeStyle='#111';c.lineWidth=2.2;
@@ -821,8 +828,7 @@ function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length,con
 }
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false){
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
-  let p=distantCrowd[(i+offset)%distantCrowd.length],rawFlow=((p.u*2.8+(outward?1:-1)*time*.06+4800)%2.8)/2.8,flow=Math.pow(rawFlow,1.35);
-  let lane=((i+offset)&1)?1:-1,point=crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward),lane=(id&1)?1:-1,point=crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,crowdWalkerScale(flow,count),0,time*7+p.phase);
  }
 }
@@ -831,8 +837,7 @@ function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0,length=
  if(count<=240){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset,length,convergeAtFar);return}
  crowdPointCount+=count;
  for(let i=0;i<count;i++){
-  let p=distantCrowd[(i+offset)%distantCrowd.length],rawFlow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8,flow=Math.pow(rawFlow,1.35);
-  let lane=((i+offset)&1)?1:-1,point=crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward),lane=(id&1)?1:-1,point=crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-32&&py<innerHeight+32){let size=(.88+p.phase/6.28*.24)*(1-flow*.38);drawCrowdSprite(px,py,size,p.phase)}
  }
 }
@@ -855,7 +860,7 @@ function drawWaitingCrowd(x,y,r){
  let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
  if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
  const flows=[],addFlow=(target,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx:x+target.x*r,cy:y+target.y*r*GROUND_Y_SCALE,cr:r,direction,count,outward,offset,length,convergeAtFar})};
- addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,left,false);
+ addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,left,false,S.meta.site==='main'?crowdQueueOffset:0,S.meta.site==='main'?CROWD_MAIN_PATH_LENGTH:3.55);
  if(right)addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,right,false,12011);
  if(helicopter){let sideA=Math.ceil(helicopter*.5),sideB=helicopter-sideA;addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,sideA,false,24013);addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,sideB,false,30017)}
  sources.forEach((source,i)=>{let target=source.entrySide===1?ENTRY_RIGHT:ENTRY,tx=target.x*.88,ty=target.y*.88,dx=source.x-tx,dy=source.y-ty,d=Math.hypot(dx,dy);if(d>.04)addFlow({x:tx,y:ty},{x:dx/d,y:dy/d},source.remaining,false,36011+i*12007,d,true)});
@@ -944,7 +949,7 @@ function draw(){
  ellipse(x+5,y+13,r*1.02,r*.64,'#eee');ellipse(x,y,r,r*GROUND_Y_SCALE,'#fff');
  // Visitors on the floor must be drawn after the white floor disc. The door
  // leaves below then occlude them naturally as they walk into the rotor.
- for(let p of people)if(p.state==='approach'){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
+ for(let p of people)if(p.state==='approach'){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,approachGuestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  // Door leaves rise above the ground plane and rotate with the axle.
  let bladeCount=doorBladeCount(),height=Math.max(15,r*.13);
@@ -1084,16 +1089,18 @@ function spawnVisitor(){
  if(!special&&!source&&S.meta.branch>=2&&Math.random()<giantChance)special={type:'giant',remaining:0};
  let species=!special&&!source&&Math.random()<.045?['cat','fox','wolf'][Math.floor(Math.random()*3)]:'';
  let weight=special?(special.type==='idol'&&perk('vipInvitations')?3:1):Math.min(Math.floor(queue),Math.max(group,Math.ceil(queue/80)),group,source?source.remaining:Infinity);
+ let handoffId=!special&&!source&&S.meta.site==='main'&&entrySide===0?crowdQueueOffset:null;
  queue-=weight;if(source&&!source.ephemeral){source.remaining-=weight;if(source.remaining<=0)arrivalSources.shift()}
- let flowId=crowdSpawnSerial++,flowLane=flowId%2?1:-1,flowSpread=crowdNoise(flowId*2+991),phase=Math.random()*6.28;
- let entryTarget={x:entry.x*.88,y:entry.y*.88},pathDirection=entry,pathLength=3.55,pathProgress=.14+crowdNoise(flowId*2+1771)*.34,pathConvergeAtFar=false;
+ let flowId=crowdSpawnSerial++,crowdId=Number.isInteger(handoffId)?handoffId:flowId,crowdMember=crowdPerson(crowdId),flowLane=(crowdId&1)?1:-1,flowSpread=Number.isInteger(handoffId)?crowdMember.v:crowdNoise(flowId*2+991),phase=Number.isInteger(handoffId)?crowdMember.phase:Math.random()*6.28;
+ let entryTarget={x:entry.x*.88,y:entry.y*.88},pathDirection=entry,pathLength=Number.isInteger(handoffId)?CROWD_MAIN_PATH_LENGTH:3.55,pathProgress=Number.isInteger(handoffId)?crowdFlowProgress(handoffId,false):.14+crowdNoise(flowId*2+1771)*.34,pathConvergeAtFar=false;
  if(source&&Number.isFinite(source.x)&&Number.isFinite(source.y)){
   let dx=source.x-entryTarget.x,dy=source.y-entryTarget.y,d=Math.hypot(dx,dy);
   if(d>.04){pathDirection={x:dx/d,y:dy/d};pathLength=d;pathProgress=1;pathConvergeAtFar=true}
  }
  let pathPoint=crowdVisitorPoint(entry,pathDirection,pathProgress,flowLane,phase,flowSpread,pathLength,pathConvergeAtFar),x=pathPoint.x,y=pathPoint.y;
  let airport=S.meta.site==='airport';
- people.push({state:'approach',x,y,weight,lane:flowLane,flowLane,flowSpread,pathDirection,pathLength,pathProgress,pathConvergeAtFar,entrySide,source:special?.type==='vip'?'vip':source?.type||'walk',phase,turn:0,collisions:0,special:special?.type||'',species,remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .15 : PERSON_RADIUS+(guestGroupMemberCount(weight)-1)*.0125,stepClock:0,jump:0,deadline:airport?45:0,suitcase:airport,heliTime:helicopter?1.1:0});
+ people.push({state:'approach',x,y,weight,lane:flowLane,flowLane,flowSpread,pathDirection,pathLength,pathProgress,pathConvergeAtFar,entrySide,source:special?.type==='vip'?'vip':source?.type||'walk',phase,turn:0,collisions:0,special:special?.type||'',species,remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .15 : PERSON_RADIUS+(guestGroupMemberCount(weight)-1)*.0125,stepClock:0,jump:0,deadline:airport?45:0,suitcase:airport,heliTime:helicopter?1.1:0,...(Number.isInteger(handoffId)?{crowdHandoffId:handoffId,approachSpeed:CROWD_STREAM_RATE*(1-CROWD_HANDOFF_PROGRESS)*pathLength}:{})});
+ if(Number.isInteger(handoffId))crowdQueueOffset+=weight;
  if(source?.type==='subway')unlockAchievement('subwayStation',true);
  return true;
 }
@@ -1139,10 +1146,11 @@ function simulateCrowd(dt,startAngle,omega){
    p.jump=Math.max(0,(p.jump||0)-sub*.22);
    if(p.special==='giant'&&(p.state==='approach'||p.state==='inside')){p.stepClock=(p.stepClock||0)+sub;if(p.stepClock>=.48){p.stepClock-=.48;p.jump=.04;groundShake=Math.max(groundShake,1.4);for(let q of people)if(q!==p&&(q.state==='inside'||q.state==='approach')&&Math.hypot(q.x-p.x,q.y-p.y)<.42)q.jump=Math.max(q.jump||0,.085)}}
    if(p.state==='approach'){
-    let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : 1.5)*sub*(S.gulpTime>0?2:1);
+    let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : Number.isFinite(p.approachSpeed)?p.approachSpeed:1.5)*sub*(S.gulpTime>0?2:1);
     let ox=p.x,oy=p.y,entering;
     if(Number.isFinite(p.pathProgress)){
      let pathLength=Math.max(.001,p.pathLength||3.55);p.pathProgress=Math.max(0,p.pathProgress-move/pathLength);
+     if(Number.isInteger(p.crowdHandoffId)&&p.pathProgress<=CROWD_HANDOFF_PROGRESS)delete p.crowdHandoffId;
      let point=crowdVisitorPoint(entry,p.pathDirection||entry,p.pathProgress,p.flowLane||Math.sign(p.lane)||1,p.phase||0,Number.isFinite(p.flowSpread)?p.flowSpread:.5,pathLength,p.pathConvergeAtFar);
      p.x=point.x;p.y=point.y;entering=p.pathProgress<=1e-9;
     }else if(entering=d<=move){p.x=tx;p.y=ty}else{p.x+=dx/(d||1)*move;p.y+=dy/(d||1)*move}
