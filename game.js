@@ -7,7 +7,7 @@ const GROUND_Y_SCALE=.85;
 const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
-const PHYSICAL_CROWD_CAP=10000,CROWD_HANDOFF_QUEUE_SIZE=12;
+const PHYSICAL_CROWD_CAP=10000,CROWD_HANDOFF_QUEUE_SIZE=12,CROWD_CONTACT_RADIUS=1.32;
 const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_EXIT_MERGE_X=1.2,CROWD_EXIT_MERGE_PROGRESS=.4,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.95,projectionVersion:3,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
@@ -1320,19 +1320,20 @@ function simulateCrowd(dt,startAngle,omega){
 // visitor to every other visitor. Door collisions remain the authority for
 // whether an inside visitor can cross a blade or the outer wall.
 function resolveVisitorContacts(finalAngle){
- const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=maxRadius*2.2,grid=new Map(),before=new Map();
+ const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=maxRadius*2.2,grid=new Map(),before=new Map(),cellKey=(gx,gy)=>(gx+32768)*65536+(gy+32768);
  for(let p of people)if(p.state==='inside')before.set(p,{x:p.x,y:p.y});
  for(let i=0;i<people.length;i++){
   let p=people[i];if(p.state!=='inside'&&p.state!=='approach')continue;
   // Offscreen queue walkers keep their own path motion. Near the entrance,
-  // visible visitors retain mutual body separation and physical blade contact.
+  // the doorway crowd keeps body collisions; the distant queue stays flow-based.
   if(p.state==='approach'){
    let screenX=cameraX+p.x*cameraRadius,screenY=cameraY+p.y*cameraRadius*GROUND_Y_SCALE;
-   if(screenX < -48 || screenX > innerWidth+48 || screenY < -48 || screenY > innerHeight+48)continue;
+   let contactRadius=CROWD_CONTACT_RADIUS+(p.bodyRadius||PERSON_RADIUS);
+   if(screenX < -48 || screenX > innerWidth+48 || screenY < -48 || screenY > innerHeight+48 || p.x*p.x+p.y*p.y>contactRadius*contactRadius)continue;
   }
   let gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell);
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
-   let bucket=grid.get((gx+dx)+','+(gy+dy));if(!bucket)continue;
+   let bucket=grid.get(cellKey(gx+dx,gy+dy));if(!bucket)continue;
    for(let q of bucket){
     let rp=p.bodyRadius||PERSON_RADIUS,rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d=Math.hypot(x,y),min=rp+rq;
     if(d>=min)continue;
@@ -1344,7 +1345,7 @@ function resolveVisitorContacts(finalAngle){
     else{let massP=rp*rp,massQ=rq*rq,moveP=penetration*massQ/(massP+massQ),moveQ=penetration*massP/(massP+massQ);p.x+=x*moveP;p.y+=y*moveP;q.x-=x*moveQ;q.y-=y*moveQ}
    }
   }
-  let key=gx+','+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(p);
+  let key=cellKey(gx,gy),bucket=grid.get(key);if(bucket)bucket.push(p);else grid.set(key,[p]);
  }
  const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
  const blades=Array.from({length:count},(_,i)=>{let a=finalAngle+i*Math.PI*2/count;return {c:Math.cos(a),s:Math.sin(a)}});

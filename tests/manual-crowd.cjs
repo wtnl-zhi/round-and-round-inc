@@ -23,7 +23,7 @@ const assert=require('node:assert/strict');
  const crowdRange=await page.evaluate(()=>{
   let outside=ENTRY.x*6,farPair=[{state:'approach',x:outside,y:ENTRY.y*6,weight:1,bodyRadius:PERSON_RADIUS,collisions:0},{state:'approach',x:outside,y:ENTRY.y*6,weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];
   people=farPair;resolveVisitorContacts(angle);let farGap=Math.hypot(people[0].x-people[1].x,people[0].y-people[1].y);
-  people=[{state:'approach',x:.35,y:.35,weight:1,bodyRadius:PERSON_RADIUS,collisions:0},{state:'approach',x:.35,y:.35,weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];resolveVisitorContacts(angle);
+  let nearX=ENTRY.x*1.2,nearY=ENTRY.y*1.2;people=[{state:'approach',x:nearX,y:nearY,weight:1,bodyRadius:PERSON_RADIUS,collisions:0},{state:'approach',x:nearX,y:nearY,weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];resolveVisitorContacts(angle);
   return {farGap,nearGap:Math.hypot(people[0].x-people[1].x,people[0].y-people[1].y)};
  });
  assert.equal(crowdRange.farGap,0,'offscreen distant queue walkers keep their independent crowd-flow positions');assert(crowdRange.nearGap>.08,'visible approach visitors still separate physically near the door');
