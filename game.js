@@ -1086,7 +1086,7 @@ function draw(){
  drawWaitingCrowd(x,y,r);
  if(S.meta.site==='main'&&stage.level>=4){drawSubwayEntrance(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawSubwayEntrance(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  else if(S.meta.site==='airport'&&detail>=2){drawStation(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawStation(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
- ellipse(x+5,y+13,r*1.02,r*.64,'#eee');ellipse(x,y,r,r*GROUND_Y_SCALE,'#fff');drawForegroundQueue(x,y,r);
+ ellipse(x+5,y+13,r*1.02,r*.64,'#eee');ellipse(x,y,r,r*GROUND_Y_SCALE,'#fff');
  // Keep visitors on the floor above the white disc and sort them by depth.
  const approachVisitors=[];
  for(let p of people)if(p.state==='approach'){
@@ -1095,7 +1095,7 @@ function draw(){
   approachVisitors.push({p,px,py});
  }
  approachVisitors.sort((a,b)=>a.p.y-b.p.y);
- for(let visitor of approachVisitors){let p=visitor.p,px=visitor.px,py=visitor.py;drawApproachGuest(p,px,py,approachGuestScale(p,r),guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
+ for(let visitor of approachVisitors)if(visitor.p.y<0){let p=visitor.p,px=visitor.px,py=visitor.py;drawApproachGuest(p,px,py,approachGuestScale(p,r),guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  const insideVisitors=people.filter(p=>p.state==='inside').sort((a,b)=>a.y-b.y);
  // Keep the passenger tag behind riders while allowing the blades to occlude
@@ -1116,8 +1116,12 @@ function draw(){
  // The near wall is part of the doorway's depth. Draw it before passengers so
  // a visitor being carried by a blade does not disappear behind the wall.
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
+ // Back-side arrivals stay behind the rotor, while the foreground queue and
+ // its live visitors pass in front of the blades before entering the doorway.
+ for(let visitor of approachVisitors)if(visitor.p.y>=0){let p=visitor.p,px=visitor.px,py=visitor.py;drawApproachGuest(p,px,py,approachGuestScale(p,r),guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  // Near-side riders render in front of the front wall and rotor.
  for(let p of insideVisitors)if(p.y>=0){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
+ drawForegroundQueue(x,y,r);
  for(let load of deliveryLoads)drawDeliveryLoad(x+load.x*r,y+load.y*r*GROUND_Y_SCALE,Math.max(1,r/100),load.rot);
  let crankActive=drag!==null||space||controllerHold||manualPending>0;
  let mouseDrawing=drag!==null&&sinceDragMove<=.2,crankAngle=mouseDrawing?drag:angle;
