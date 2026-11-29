@@ -3,19 +3,25 @@ const $ = s => document.querySelector(s);
 const canvas = $('#scene'), ctx = canvas.getContext('2d');
 const crowdCanvas=$('#crowdScene');let crowdRenderer=null,crowdPointCount=0;
 const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
-const GROUND_Y_SCALE=1;
+const GROUND_Y_SCALE=.85;
 const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const crowdLimits=[60,120,180,300,480,800,1200,1500,2000,5000,10000,20000,100000,200000,500000,1000000];
 const PHYSICAL_CROWD_CAP=10000;
-const settingDefaults={theme:'light',brightness:100,zoom:1.4,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
+const settingDefaults={theme:'light',brightness:100,zoom:.7,projectionVersion:2,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 try{
  const saved=JSON.parse(localStorage.getItem(SETTINGS_KEY));
  if(saved&&typeof saved==='object'){
   settings.theme=saved.theme==='dark'?'dark':'light';
   if(Number.isFinite(saved.brightness))settings.brightness=Math.max(60,Math.min(100,saved.brightness));
-  if(Number.isFinite(saved.zoom))settings.zoom=Math.max(.6,Math.min(1.4,saved.zoom));
+  if(Number.isFinite(saved.zoom)){
+   settings.zoom=Math.max(.6,Math.min(1.4,saved.zoom));
+   // 1.4 was the previous default, before the startup camera was measured
+   // against the official gameplay trailer. Preserve other zoom choices.
+   if((Number(saved.projectionVersion)||0)<2&&Math.abs(settings.zoom-1.4)<1e-9)settings.zoom=.7;
+  }
+  settings.projectionVersion=2;
   if(crowdLimits.includes(saved.crowdLimit))settings.crowdLimit=saved.crowdLimit;
   if(typeof saved.rotationAssist==='boolean')settings.rotationAssist=saved.rotationAssist;
   if(typeof saved.followLastGuest==='boolean')settings.followLastGuest=saved.followLastGuest;
@@ -92,7 +98,7 @@ void main(){
  float along=1.45+flow*4.65+(lengthNoise-.5)*.5*flow;
  float side=(v-.5)*2.0*spread+(bend-.5)*.88*flow+sin(flow*8.4+phase)*.035;
  vec2 ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
- vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(1)});
+ vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)});
  vec2 clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
  gl_Position=vec4(clip,0.0,1.0);gl_PointSize=u_size*(1.18-flow*.52)*(.9+random01(id*7u+3u)*.2);v_tone=.04+random01(id*13u+5u)*.13;
 }`;
@@ -285,7 +291,7 @@ addEventListener('resize',resize); resize();
 function baseGeo(){
  let w=innerWidth,h=innerHeight,cap=12+(perk('expansionPermit')?4:0),r=Math.min(w*.18,h*.32,350)*(1+Math.min(S.door,cap)*.04);
  if(w<700)r=Math.min(w*.34,h*.24,260)*(1+Math.min(S.door,cap)*.025);
- r*=settings.zoom;return {w,h,x:w*.5,y:h*.47,r};
+ r*=settings.zoom;return {w,h,x:w*.5,y:h*.445,r};
 }
 function geo(){
  let frame=baseGeo(),camera=finaleCamera;if(!camera)return frame;
