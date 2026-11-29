@@ -827,7 +827,12 @@ function crowdSpecies(id){let roll=crowdNoise(id+37000);return roll<.045?['cat',
 function crowdGiant(id){return S.meta.branch>=2&&crowdNoise(id+47000)<.008*(perk('giantInvitation')?3:1)*(contract('giantRegulars')?2:1)}
 function crowdMainSpawnRate(){return (3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1)}
 function crowdMainGroupSize(){return Math.pow(2,Math.min(S.group,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3)))}
-function crowdMainSpacing(){let pressure=Math.max(0,queue/1000);return CROWD_STREAM_RATE/(crowdMainSpawnRate()*crowdMainGroupSize()*Math.sqrt(1+pressure))}
+function crowdMainSpacing(){
+ let pressure=Math.max(0,queue/1000),backlogRamp=Math.max(0,Math.min(1,(pressure-1)/49)),compression=Math.pow(1+pressure,1+.5*backlogRamp),groupSize=crowdMainGroupSize();
+ // Let a large visible backlog pack into the approach like the store footage.
+ // Beyond the crowd's natural floor, the ordered queue keeps stretching offscreen.
+ return Math.max(.00025/groupSize,CROWD_STREAM_RATE/(crowdMainSpawnRate()*groupSize*compression));
+}
 function crowdFlowRaw(id,outward=false,at=time,ordered=false,spacing=crowdMainSpacing(),offset=crowdQueueOffset){if(ordered&&!outward)return Math.max(0,spacing*crowdMainGroupSize()*(1-spawnCredit)+(id-offset)*spacing);let value=crowdNoise(id*2+1)+(outward?1:-1)*at*(outward?CROWD_EXIT_RATE:CROWD_STREAM_RATE);return value-Math.floor(value)}
 function crowdFlowProgress(id,outward=false,at=time,ordered=false,spacing=crowdMainSpacing(),offset=crowdQueueOffset){let flow=crowdFlowRaw(id,outward,at,ordered,spacing,offset);return outward?flow:CROWD_HANDOFF_PROGRESS+(1-CROWD_HANDOFF_PROGRESS)*flow}
 const crowdSprites=Array.from({length:4},(_,frame)=>{
