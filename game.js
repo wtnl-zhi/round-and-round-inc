@@ -340,7 +340,7 @@ function buyCheapest(){
 function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;crowdCanvas.width=innerWidth*d;crowdCanvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);if(crowdRenderer){crowdRenderer.gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);crowdRenderer.gl.useProgram(crowdRenderer.program)}}
 addEventListener('resize',resize); resize();
 function baseGeo(){
- let w=innerWidth,h=innerHeight,cap=12+(perk('expansionPermit')?4:0),r=Math.min(w*.18,h*.32,350)*(1+Math.min(S.door,cap)*.04);
+ let w=innerWidth,h=innerHeight,cap=12+(perk('expansionPermit')?4:0),r=Math.min(w*.144,h*.256,280)*(1+Math.min(S.door,cap)*.04);
  if(w<700)r=Math.min(w*.34,h*.24,260)*(1+Math.min(S.door,cap)*.025);
  r*=settings.zoom;return {w,h,x:w*.5,y:h*.445,r};
 }
