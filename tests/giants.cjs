@@ -8,10 +8,10 @@ const assert=require('node:assert/strict');
  const queued=await page.evaluate(()=>{S.meta.branch=2;startEvent('giant');let q=queue;spawnVisitor();return {q,special:specialQueue.length,visitor:people[0]}});
  assert.equal(queued.q,1);assert.equal(queued.visitor.special,'giant');assert.equal(queued.visitor.bodyRadius,.15);assert.equal(queued.visitor.weight,1);
  const probability=await page.evaluate(()=>{
-  const realRandom=Math.random;let out={};S.meta.branch=2;queue=10;specialQueue=[];people=[];S.meta.perks={};S.meta.contracts={};Math.random=()=>.01;spawnVisitor();out.base=people[0].special==='giant';
-  queue=10;people=[];S.meta.perks={giantInvitation:1};Math.random=()=>.01;spawnVisitor();out.invitation=people[0].special==='giant';
-  queue=10;people=[];S.meta.perks={};S.meta.contracts={giantRegulars:{enabled:true}};Math.random=()=>.01;spawnVisitor();out.contract=people[0].special==='giant';Math.random=realRandom;return out;
- });assert.deepEqual(probability,{base:false,invitation:true,contract:true},'invitation perk and Giant Regulars contract raise visitor odds');
+  let id=0;while(id<100000){let roll=crowdNoise(id+47000);if(roll>=.008&&roll<.024)break;id++}let out={id,roll:crowdNoise(id+47000)};S.meta.branch=2;queue=10;specialQueue=[];people=[];S.meta.perks={};S.meta.contracts={};crowdQueueOffset=id;spawnVisitor();out.base=people[0].special==='giant';
+  queue=10;people=[];specialQueue=[];crowdQueueOffset=id;S.meta.perks={giantInvitation:1};S.meta.contracts={};spawnVisitor();out.invitation=people[0].special==='giant';
+  queue=10;people=[];specialQueue=[];crowdQueueOffset=id;S.meta.perks={};S.meta.contracts={giantRegulars:{enabled:true}};spawnVisitor();out.contract=people[0].special==='giant';return out;
+ });assert.deepEqual([probability.base,probability.invitation,probability.contract],[false,true,true],'invitation perk and Giant Regulars contract raise the deterministic visitor odds');
  const physics=await page.evaluate(()=>{
   paused=true;queue=0;specialQueue=[];S.blade=0;S.total=0;S.money=0;S.fee=0;S.rebirth=0;S.meta.perks={};S.meta.contracts={};S.meta.site='main';rate=0;manualCranking=false;flingTimer=0;groundShake=0;
   let giant={state:'inside',x:-.2,y:.1,weight:1,phase:0,turn:0,collisions:0,special:'giant',bodyRadius:.15,stepClock:.47,jump:0};let neighbour={state:'inside',x:-.2,y:.4,weight:1,phase:0,turn:0,collisions:0,special:'',bodyRadius:PERSON_RADIUS};people=[giant,neighbour];simulateCrowd(.03,0,.5);let stomp={shake:groundShake,jump:people[1]?.jump||0,giantScale:guestScale(giant,80),personScale:guestScale(neighbour,80),largeDoorScale:guestScale(neighbour,300)};

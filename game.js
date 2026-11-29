@@ -803,6 +803,8 @@ function drawDeliveryLoad(x,y,scale=1,rotation=0){
 function crowdNoise(n){n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);return ((n^(n>>>16))>>>0)/4294967296}
 const distantCrowd=Array.from({length:20000},(_,i)=>({u:crowdNoise(i*2+1),v:crowdNoise(i*2+2),phase:crowdNoise(i+17000)*6.28}));
 function crowdPerson(id){return {u:crowdNoise(id*2+1),v:crowdNoise(id*2+2),phase:crowdNoise(id+17000)*6.28}}
+function crowdSpecies(id){let roll=crowdNoise(id+37000);return roll<.045?['cat','fox','wolf'][Math.min(2,Math.floor(roll/.015))]:''}
+function crowdGiant(id){return S.meta.branch>=2&&crowdNoise(id+47000)<.008*(perk('giantInvitation')?3:1)*(contract('giantRegulars')?2:1)}
 function crowdMainSpawnRate(){return (3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1)}
 function crowdMainGroupSize(){return Math.pow(2,Math.min(S.group,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3)))}
 function crowdMainSpacing(){return CROWD_STREAM_RATE/(crowdMainSpawnRate()*crowdMainGroupSize())}
@@ -906,12 +908,15 @@ function drawWaitingCrowd(x,y,r){
 }
 
 function drawForegroundQueue(x,y,r){
- let walkers=[];
- for(let i=0;i<foregroundQueueCount;i++){
-  let id=foregroundQueueOffset+i,p=crowdPerson(id),flow=crowdFlowProgress(id,false,time,true,crowdMainSpacing(),foregroundQueueOffset),lane=(id&1)?1:-1,point=crowdVisitorPoint(ENTRY,ENTRY,flow,lane,p.phase,p.v,CROWD_MAIN_PATH_LENGTH),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
-  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)walkers.push({px,py,flow,phase:p.phase,id});
+ let walkers=[],index=0,specialIndex=0,groupSize=crowdMainGroupSize();
+ while(index<foregroundQueueCount){
+  let id=foregroundQueueOffset+index,member=crowdPerson(id),queuedSpecial=specialQueue[specialIndex]||null,generatedGiant=!queuedSpecial&&crowdGiant(id),special=queuedSpecial?.type||(generatedGiant?'giant':''),weight=queuedSpecial?(queuedSpecial.type==='idol'&&perk('vipInvitations')?3:1):generatedGiant?1:Math.min(groupSize,Math.max(1,Math.floor(queue)-index));
+  weight=Math.max(1,Math.min(weight,Math.floor(queue)-index));
+  let flow=crowdFlowProgress(id,false,time,true,crowdMainSpacing(),foregroundQueueOffset),lane=(id&1)?1:-1,point=crowdVisitorPoint(ENTRY,ENTRY,flow,lane,member.phase,member.v,CROWD_MAIN_PATH_LENGTH),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  if(px>-45&&px<innerWidth+45&&py>-45&&py<innerHeight+45){let visitor={state:'approach',queuePreview:true,crowdQueueId:id,weight,phase:member.phase,special,species:special?'':crowdSpecies(id),y:point.y,pathProgress:flow,pathLength:CROWD_MAIN_PATH_LENGTH,approachSpeed:CROWD_STREAM_RATE*(1-CROWD_HANDOFF_PROGRESS)*CROWD_MAIN_PATH_LENGTH,deadline:0,suitcase:false},scale=approachGuestScale(visitor,r);walkers.push({px,py,scale,walk:time*7+member.phase,visitor,id})}
+  index+=weight;if(queuedSpecial)specialIndex++;
  }
- walkers.sort((a,b)=>a.py-b.py||a.id-b.id);for(let p of walkers)drawCrowdSprite(p.px,p.py,crowdWalkerScale(p.flow,foregroundQueueCount),p.phase);
+ walkers.sort((a,b)=>a.py-b.py||a.id-b.id);for(let p of walkers)drawGuest(p.visitor,p.px,p.py,p.scale,0,p.walk);
 }
 
 function smoothstep01(value){let t=Math.max(0,Math.min(1,value));return t*t*(3-2*t)}
@@ -1125,14 +1130,14 @@ function spawnVisitor(){
  }
  let entry=entrySide===1?ENTRY_RIGHT:ENTRY;
  if(helicopter)source={type:'helicopter',remaining:group,x:entry.x*2.2,y:entry.y*2.2,ephemeral:true};
- let giantChance=.008*(perk('giantInvitation')?3:1)*(contract('giantRegulars')?2:1);
- if(!special&&!source&&S.meta.branch>=2&&Math.random()<giantChance)special={type:'giant',remaining:0};
- let species=!special&&!source&&Math.random()<.045?['cat','fox','wolf'][Math.floor(Math.random()*3)]:'';
- let weight=special?(special.type==='idol'&&perk('vipInvitations')?3:1):Math.min(Math.floor(queue),Math.max(group,Math.ceil(queue/80)),group,source?source.remaining:Infinity);
  let handoffId=!source&&S.meta.site==='main'&&entrySide===0?crowdQueueOffset:null;
  let mainHandoff=Number.isInteger(handoffId);
+ let giantChance=.008*(perk('giantInvitation')?3:1)*(contract('giantRegulars')?2:1);
+ if(!special&&!source&&(mainHandoff?crowdGiant(handoffId):S.meta.branch>=2&&Math.random()<giantChance))special={type:'giant',remaining:0};
+ let species=!special&&!source?(mainHandoff?crowdSpecies(handoffId):Math.random()<.045?['cat','fox','wolf'][Math.floor(Math.random()*3)]:''):'';
+ let weight=special?(special.type==='idol'&&perk('vipInvitations')?3:1):Math.min(Math.floor(queue),Math.max(group,Math.ceil(queue/80)),group,source?source.remaining:Infinity);
  queue-=weight;if(source&&!source.ephemeral){source.remaining-=weight;if(source.remaining<=0)arrivalSources.shift()}
- let flowId=crowdSpawnSerial++,crowdId=Number.isInteger(handoffId)?handoffId:flowId,crowdMember=crowdPerson(crowdId),flowLane=(crowdId&1)?1:-1,flowSpread=Number.isInteger(handoffId)?crowdMember.v:crowdNoise(flowId*2+991),phase=Number.isInteger(handoffId)?crowdMember.phase:Math.random()*6.28;
+ let flowId=crowdSpawnSerial++,crowdId=mainHandoff?handoffId:flowId,crowdMember=crowdPerson(crowdId),flowLane=(crowdId&1)?1:-1,flowSpread=mainHandoff?crowdMember.v:crowdNoise(flowId*2+991),phase=mainHandoff?crowdMember.phase:Math.random()*6.28;
  let entryTarget={x:entry.x*.88,y:entry.y*.88},pathDirection=entry,pathLength=mainHandoff?CROWD_MAIN_PATH_LENGTH:3.55,pathProgress=mainHandoff?crowdFlowProgress(handoffId,false,time,true,crowdMainSpacing(),handoffId):.14+crowdNoise(flowId*2+1771)*.34,pathConvergeAtFar=false;
  if(source&&Number.isFinite(source.x)&&Number.isFinite(source.y)){
   let dx=source.x-entryTarget.x,dy=source.y-entryTarget.y,d=Math.hypot(dx,dy);

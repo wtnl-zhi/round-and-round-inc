@@ -8,7 +8,7 @@ const assert=require('node:assert/strict');
  assert.deepEqual(initial.catalog,['guests','buildings','blades']);assert(initial.buildings['main-0'],'the opening shop is recorded');assert(initial.blades.straight,'the opening straight blade is recorded');
  await page.locator('#pause').click();await page.locator('#collectionButton').click();assert(await page.locator('#collectionModal').isVisible(),'collection opens from pause');assert.match(await page.locator('#collectionStats').innerText(),/访客/);await page.locator('#closeCollection').click();assert(await page.locator('#modal').isVisible(),'collection returns to pause menu');await page.locator('#resume').click();
  const generated=await page.evaluate(()=>{
-  let realRandom=Math.random;S.meta.branch=1;S.meta.site='main';queue=10;specialQueue=[];arrivalSources=[];people=[];Math.random=()=>.01;spawnVisitor();let visitor={...people[0]};Math.random=realRandom;
+  let catId=0;while(catId<100000&&crowdSpecies(catId)!=='cat')catId++;S.meta.branch=1;S.meta.site='main';queue=10;specialQueue=[];arrivalSources=[];people=[];crowdQueueOffset=catId;spawnVisitor();let visitor={...people[0]};
   S.total=0;S.ended=false;awardAdmission(1,visitor);save();
   let pixels=species=>{ctx.clearRect(0,0,innerWidth,innerHeight);person(100,120,1,0,0,'',false,species);let d=ctx.getImageData(70,65,60,70).data,n=0;for(let i=3;i<d.length;i+=4)if(d[i])n++;return n};
   let art={plain:pixels(''),cat:pixels('cat')};
