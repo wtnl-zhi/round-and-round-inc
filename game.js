@@ -7,7 +7,8 @@ const GROUND_Y_SCALE=.85;
 const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=0;
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
-const PHYSICAL_CROWD_CAP=30000,CROWD_HANDOFF_QUEUE_SIZE=12;
+const PHYSICAL_CROWD_CAP=50000,CROWD_HANDOFF_QUEUE_SIZE=12;
+const OFFSCREEN_VISITOR_SLEEP_SECONDS=.06,OFFSCREEN_VISITOR_MARGIN=112;
 const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25,MAIN_REAR_STREAM_COUNT=8,MAIN_REAR_STREAM_OFFSET=17003;
 const settingDefaults={theme:'light',brightness:100,zoom:.95,projectionVersion:3,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
@@ -1331,6 +1332,7 @@ function simulateCrowd(dt,startAngle,omega){
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
  const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
  const bladeReach=shape.reduce((reach,segment)=>Math.max(reach,Math.hypot(segment.ax,segment.ay)+segment.len+PERSON_RADIUS+segment.halfWidth*(S.blade===0?2:1)),0);
+ const physicsCamera=geo();
  let steps=Math.max(1,Math.ceil(Math.abs(omega)*dt/.045)), sub=dt/steps;
  let removedVisitor=false;
  for(let step=0;step<steps;step++){
@@ -1344,8 +1346,22 @@ function simulateCrowd(dt,startAngle,omega){
   }
   if(giantStomps.length)applyGiantStomps(giantStomps);
   for(let p of people){
+   if(step>0&&p.offscreenSkipFrame)continue;
+   let catchup=0;
+   if(step===0){
+    p.offscreenSkipFrame=false;
+    if(S.meta.site==='main'&&p.state==='approach'&&p.source==='walk'&&!p.special&&!Number.isInteger(p.crowdHandoffId)&&Number.isFinite(p.pathProgress)){
+     let elapsed=Number.isFinite(p.offscreenElapsed)?p.offscreenElapsed:0,offscreen=false;
+     if(elapsed<=0){let screenX=physicsCamera.x+p.x*physicsCamera.r,screenY=physicsCamera.y+p.y*physicsCamera.r*GROUND_Y_SCALE;offscreen=screenX<-OFFSCREEN_VISITOR_MARGIN||screenX>innerWidth+OFFSCREEN_VISITOR_MARGIN||screenY<-OFFSCREEN_VISITOR_MARGIN||screenY>innerHeight+OFFSCREEN_VISITOR_MARGIN}
+     if(elapsed>0||offscreen&&(p.x*p.x+p.y*p.y>(bladeReach+(p.bodyRadius||PERSON_RADIUS)+.45)**2)){
+      elapsed+=dt;
+      if(elapsed<OFFSCREEN_VISITOR_SLEEP_SECONDS){p.offscreenElapsed=elapsed;p.offscreenSkipFrame=true;continue}
+      p.offscreenElapsed=0;catchup=elapsed-dt;
+     }else p.offscreenElapsed=0;
+    }
+   }
    if(p.state==='approach'){
-    let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : Number.isFinite(p.approachSpeed)?p.approachSpeed:1.5)*sub*(S.gulpTime>0?2:1);
+    let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),motionDt=sub+(step===0?catchup:0),move=(p.special==='giant' ? .72 : Number.isFinite(p.approachSpeed)?p.approachSpeed:1.5)*motionDt*(S.gulpTime>0?2:1);
     let ox=p.x,oy=p.y,entering;
     if(Number.isFinite(p.pathProgress)){
      let pathLength=Math.max(.001,p.pathLength||3.55);p.pathProgress=Math.max(0,p.pathProgress-move/pathLength);
