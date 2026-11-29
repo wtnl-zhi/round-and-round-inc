@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
  await page.addInitScript(()=>{window.requestAnimationFrame=()=>1});await page.goto(process.env.GAME_URL||'http://localhost:8765');await page.evaluate(()=>localStorage.clear());await page.reload();
  const first=await page.evaluate(()=>{S.meta.branch=1;queue=0;specialQueue=[];startEvent('giant');return {queue,specials:specialQueue.length}});assert.deepEqual(first,{queue:0,specials:0},'giants start with the second branch');
  const queued=await page.evaluate(()=>{S.meta.branch=2;startEvent('giant');let q=queue;spawnVisitor();return {q,special:specialQueue.length,visitor:people[0]}});
- assert.equal(queued.q,1);assert.equal(queued.visitor.special,'giant');assert.equal(queued.visitor.bodyRadius,.15);assert.equal(queued.visitor.weight,1);
+ assert.equal(queued.q,1);assert.equal(queued.visitor.special,'giant');assert.equal(queued.visitor.bodyRadius,.052);assert.equal(queued.visitor.weight,1);
  const broadphase=await page.evaluate(()=>{let giant={state:'approach',x:.15,y:0,bodyRadius:.15},group={state:'approach',x:.41,y:0,bodyRadius:.12};people=[giant,group];resolveVisitorContacts(0);return Math.hypot(giant.x-group.x,giant.y-group.y)});
  assert(broadphase>=.27,'the fixed-size collision grid searches enough neighbouring cells for a giant and a group body');
  const probability=await page.evaluate(()=>{

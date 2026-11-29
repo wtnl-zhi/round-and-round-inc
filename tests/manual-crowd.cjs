@@ -19,14 +19,14 @@ const assert=require('node:assert/strict');
  const visibleApproach=await page.evaluate(()=>{queue=0;angle=0;people=[{state:'approach',x:.4,y:.3,weight:1,phase:0,turn:0,collisions:0}];draw();let g=geo(),cx=Math.round(g.x+.4*g.r),cy=Math.round(g.y+.3*g.r),pixels=ctx.getImageData(cx-12,cy-23,24,30).data,dark=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]<120&&pixels[i+3]>200)dark++;return dark});
  assert(visibleApproach>20,'an approaching visitor remains visible over the white floor and beneath the door leaves');
  const separated=await page.evaluate(()=>{queue=0;people=[{state:'inside',x:.35,y:.35,weight:1,phase:0,turn:0,collisions:0},{state:'inside',x:.35,y:.35,weight:1,phase:1,turn:0,collisions:0}];simulateCrowd(.016,0,0);return Math.hypot(people[0].x-people[1].x,people[0].y-people[1].y)});
- assert(separated>.08,'overlapping visitors separate rather than occupying the same point');
+ assert(separated>.05,'overlapping visitors separate rather than occupying the same point');
  const crowdRange=await page.evaluate(()=>{
   let outside=ENTRY.x*6,farPair=[{state:'approach',x:outside,y:ENTRY.y*6,weight:1,bodyRadius:PERSON_RADIUS,collisions:0},{state:'approach',x:outside,y:ENTRY.y*6,weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];
   people=farPair;resolveVisitorContacts(angle);let farGap=Math.hypot(people[0].x-people[1].x,people[0].y-people[1].y);
   let nearX=ENTRY.x*1.2,nearY=ENTRY.y*1.2;people=[{state:'approach',x:nearX,y:nearY,weight:1,bodyRadius:PERSON_RADIUS,collisions:0},{state:'approach',x:nearX,y:nearY,weight:1,bodyRadius:PERSON_RADIUS,collisions:0}];resolveVisitorContacts(angle);
   return {farGap,nearGap:Math.hypot(people[0].x-people[1].x,people[0].y-people[1].y)};
  });
- assert.equal(crowdRange.farGap,0,'offscreen distant queue walkers keep their independent crowd-flow positions');assert(crowdRange.nearGap>.08,'visible approach visitors still separate physically near the door');
+ assert.equal(crowdRange.farGap,0,'offscreen distant queue walkers keep their independent crowd-flow positions');assert(crowdRange.nearGap>.05,'visible approach visitors still separate physically near the door');
  const tip=await page.evaluate(()=>{S.blade=0;let segment=bladeSegments(bladePoints()).at(-1),x=segment.ax+segment.ux*(segment.len+.04),y=segment.ay+segment.uy*(segment.len+.04),farX=segment.ax+segment.ux*(segment.len+.16),farY=segment.ay+segment.uy*(segment.len+.16);return {radius:segment.collisionRadius,near:resolveBladeSegmentContact(x,y,x,y,segment,segment.collisionRadius),far:resolveBladeSegmentContact(farX,farY,farX,farY,segment,segment.collisionRadius)}});
  assert(tip.near,'a visitor body collides with the rounded tip of a door leaf');assert(Math.abs(Math.hypot(tip.near.x-.9,tip.near.y)-tip.radius)<1e-8,'tip contact resolves to the capsule surface');assert.equal(tip.far,null,'the capsule collider keeps a finite end cap');
  // Crowd separation must not shove a visitor through a stationary panel.

@@ -561,7 +561,9 @@ function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false,species=''){
  if(suitcase)drawSuitcase(8,-3,.7,Math.sin(walk)*.08);
  ctx.restore();
 }
-function guestScale(p,r,multiplier=1){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?1.7:riding?1.25:1,depth=1+Math.max(-.12,Math.min(.12,(p.y||0)*.12));return 2.8*settings.zoom*size*depth*multiplier}
+// At the official 1920×1080 gameplay scale, regular guests are roughly 25–30px
+// tall against a 560px rotor. Keep physical guests close to that world ratio.
+function guestScale(p,r,multiplier=1){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?1.7:riding?1.12:1,depth=1+Math.max(-.12,Math.min(.12,(p.y||0)*.12));return 1.15*settings.zoom*size*depth*multiplier}
 function approachGuestScale(p,r){let progress=Math.max(0,Math.min(1,Number(p.pathProgress)||0)),streamScale=Number.isFinite(p.approachSpeed)? .42+.58*(1-progress):1;return guestScale(p,r)*streamScale}
 function guestGroupMemberCount(weight){return Math.min(5,Math.max(1,Math.ceil(Math.log2(Math.max(1,Number(weight)||1)+1))))}
 // These companion silhouettes move with one representative body; its larger
@@ -1174,7 +1176,7 @@ function resolveBladeSegmentContact(x,y,oldX,oldY,segment,radius){
  return {x:qx+nx*radius,y:qy+ny*radius};
 }
 function bladeOutline(points){let left=[],right=[];for(let i=0;i<points.length;i++){let prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)],dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,w=bladeHalfWidth(i/(points.length-1)),p=points[i];left.push({x:p.x+nx*w,y:p.y+ny*w});right.push({x:p.x-nx*w,y:p.y-ny*w})}return left.concat(right.reverse())}
-const ENTRY={x:-.5,y:.8660254}, ENTRY_RIGHT={x:.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.07;
+const ENTRY={x:-.5,y:.8660254}, ENTRY_RIGHT={x:.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.03;
 if(Array.isArray(S.deliveryLoads))deliveryLoads=S.deliveryLoads.filter(load=>load&&Number.isFinite(load.reward)&&!load.done).map(load=>({...load,state:'approach',x:ENTRY.x*2.2,y:ENTRY.y*2.2,rot:Math.atan2(ENTRY.y,ENTRY.x),done:false}));
 function guestEntry(p){return p?.entrySide===1?ENTRY_RIGHT:ENTRY}
 function normalizeAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
@@ -1206,7 +1208,7 @@ function spawnVisitor(){
  }
  let pathPoint=crowdVisitorPoint(entry,pathDirection,pathProgress,flowLane,phase,flowSpread,pathLength,pathConvergeAtFar),x=pathPoint.x,y=pathPoint.y;
  let airport=S.meta.site==='airport';
- people.push({state:'approach',x,y,weight,lane:flowLane,flowLane,flowSpread,pathDirection,pathLength,pathProgress,pathConvergeAtFar,entrySide,source:special?.type==='vip'?'vip':source?.type||'walk',phase,turn:0,collisions:0,special:special?.type||'',species,remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .15 : PERSON_RADIUS+(guestGroupMemberCount(weight)-1)*.0125,stepClock:0,jump:0,deadline:airport?45:0,suitcase:airport,heliTime:helicopter?1.1:0,...(mainHandoff?{crowdHandoffId:handoffId,approachSpeed:CROWD_STREAM_RATE*(1-CROWD_HANDOFF_PROGRESS)*pathLength}:{})});
+ people.push({state:'approach',x,y,weight,lane:flowLane,flowLane,flowSpread,pathDirection,pathLength,pathProgress,pathConvergeAtFar,entrySide,source:special?.type==='vip'?'vip':source?.type||'walk',phase,turn:0,collisions:0,special:special?.type||'',species,remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .052 : PERSON_RADIUS+(guestGroupMemberCount(weight)-1)*.006,stepClock:0,jump:0,deadline:airport?45:0,suitcase:airport,heliTime:helicopter?1.1:0,...(mainHandoff?{crowdHandoffId:handoffId,approachSpeed:CROWD_STREAM_RATE*(1-CROWD_HANDOFF_PROGRESS)*pathLength}:{})});
  if(Number.isInteger(handoffId))crowdQueueOffset+=weight;
  if(source?.type==='subway')unlockAchievement('subwayStation',true);
  return true;
@@ -1558,9 +1560,9 @@ function resolveDeliveryContacts(){
   if(load.done)continue;let c=Math.cos(load.rot),s=Math.sin(load.rot),halfX=.22,halfY=.15;
   for(let p of people){
    if(p.state!=='approach'&&p.state!=='inside')continue;
-   let dx=p.x-load.x,dy=p.y-load.y,lx=dx*c+dy*s,ly=-dx*s+dy*c,nx=Math.max(-halfX,Math.min(halfX,lx)),ny=Math.max(-halfY,Math.min(halfY,ly)),ex=lx-nx,ey=ly-ny,d=Math.hypot(ex,ey),body=Math.max(PERSON_RADIUS,p.bodyRadius||0),penetration=body-d;
+   let dx=p.x-load.x,dy=p.y-load.y,lx=dx*c+dy*s,ly=-dx*s+dy*c,nx=Math.max(-halfX,Math.min(halfX,lx)),ny=Math.max(-halfY,Math.min(halfY,ly)),ex=lx-nx,ey=ly-ny,d=Math.hypot(ex,ey),body=Math.max(PERSON_RADIUS,p.bodyRadius||0);let penetration=body-d;
    if(penetration<=0)continue;
-   if(d<1e-7){if(halfX-Math.abs(lx)<halfY-Math.abs(ly)){ex=lx>=0?1:-1;ey=0}else{ex=0;ey=ly>=0?1:-1}d=1}
+   if(d<1e-7){if(halfX-Math.abs(lx)<halfY-Math.abs(ly)){ex=lx>=0?1:-1;ey=0;penetration+=halfX-Math.abs(lx)}else{ex=0;ey=ly>=0?1:-1;penetration+=halfY-Math.abs(ly)}d=1}
    let amount=Math.min(.18,penetration+.002),worldX=(ex/d*c-ey/d*s)*amount,worldY=(ex/d*s+ey/d*c)*amount;
    p.x+=worldX;p.y+=worldY;p.collisions=(p.collisions||0)+1;
   }
