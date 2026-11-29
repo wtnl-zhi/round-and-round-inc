@@ -9,7 +9,7 @@ const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=10000,CROWD_HANDOFF_QUEUE_SIZE=12;
 const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_EXIT_MERGE_X=1.2,CROWD_EXIT_MERGE_PROGRESS=.4,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
-const settingDefaults={theme:'light',brightness:100,zoom:.7,projectionVersion:2,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
+const settingDefaults={theme:'light',brightness:100,zoom:.95,projectionVersion:3,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
 try{
@@ -19,11 +19,14 @@ try{
   if(Number.isFinite(saved.brightness))settings.brightness=Math.max(60,Math.min(100,saved.brightness));
   if(Number.isFinite(saved.zoom)){
    settings.zoom=Math.max(.6,Math.min(1.4,saved.zoom));
-   // 1.4 was the previous default, before the startup camera was measured
-   // against the official gameplay trailer. Preserve other zoom choices.
-   if((Number(saved.projectionVersion)||0)<2&&Math.abs(settings.zoom-1.4)<1e-9)settings.zoom=.7;
+   // Older releases stored 1.4, then 0.7, as the default camera zoom. Move
+   // those defaults to the scale measured against the official store capture;
+   // preserve other zoom choices.
+   const projectionVersion=Number(saved.projectionVersion)||0;
+   if(projectionVersion<2&&Math.abs(settings.zoom-1.4)<1e-9)settings.zoom=.95;
+   else if(projectionVersion<3&&Math.abs(settings.zoom-.7)<1e-9)settings.zoom=.95;
   }
-  settings.projectionVersion=2;
+  settings.projectionVersion=3;
   if(Number.isFinite(saved.crowdLimit))settings.crowdLimit=normalizeCrowdLimit(saved.crowdLimit);
   if(typeof saved.rotationAssist==='boolean')settings.rotationAssist=saved.rotationAssist;
   if(typeof saved.followLastGuest==='boolean')settings.followLastGuest=saved.followLastGuest;
