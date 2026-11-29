@@ -1290,10 +1290,16 @@ function simulateCrowd(dt,startAngle,omega){
 // visitor to every other visitor. Door collisions remain the authority for
 // whether an inside visitor can cross a blade or the outer wall.
 function resolveVisitorContacts(finalAngle){
- const maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=maxRadius*2.2,grid=new Map(),before=new Map();
+ const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=maxRadius*2.2,grid=new Map(),before=new Map();
  for(let p of people)if(p.state==='inside')before.set(p,{x:p.x,y:p.y});
  for(let i=0;i<people.length;i++){
   let p=people[i];if(p.state!=='inside'&&p.state!=='approach')continue;
+  // Offscreen queue walkers keep their own path motion. Near the entrance,
+  // visible visitors retain mutual body separation and physical blade contact.
+  if(p.state==='approach'){
+   let screenX=cameraX+p.x*cameraRadius,screenY=cameraY+p.y*cameraRadius*GROUND_Y_SCALE;
+   if(screenX < -48 || screenX > innerWidth+48 || screenY < -48 || screenY > innerHeight+48)continue;
+  }
   let gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell);
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
    let bucket=grid.get((gx+dx)+','+(gy+dy));if(!bucket)continue;
