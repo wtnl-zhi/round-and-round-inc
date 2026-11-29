@@ -89,7 +89,7 @@ function makeCrowdRenderer(){
  const vertex=`#version 300 es
 precision highp float;precision highp int;
 uniform vec2 u_resolution;uniform vec2 u_center;uniform vec2 u_direction;
-uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;
+uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;uniform float u_rearBaseY;
 uniform uint u_seed;uniform float u_convergeAtFar;out float v_tone;
 uint hash(uint n){n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;return n;}
 float random01(uint n){return float(hash(n))/4294967295.0;}
@@ -110,7 +110,7 @@ void main(){
  if(u_exitRoute>0.5){
   ground=vec2(.51+pathFlow*u_length,-.8833459+lane*.035+(v-.5)*.03+sin(pathFlow*6.2831853+phase)*.015);
  }else if(u_backgroundRoute>0.5){
-  float rearY=-1.24-.12*sin(pathFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(pathFlow*6.2831853+phase)*.018;
+  float rearY=u_rearBaseY-.12*sin(pathFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(pathFlow*6.2831853+phase)*.018;
   ground=vec2((pathFlow-.5)*u_length,rearY);
  }else ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)});
@@ -135,7 +135,7 @@ void main(){
  const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);return null}
  gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
- const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute'];
+ const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute','u_rearBaseY'];
  const uniforms=Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));
  return {gl,program,uniforms};
 }
@@ -860,8 +860,12 @@ function crowdPathPoint(direction,progress,lane,phase,spread=.5,length=3.55,conv
  let side=(lane*flow*(1.2+edge*.35)+(spread-.5)*flow*.8+(bend-.5)*flow*.35+Math.sin(flow*8.4+phase)*.06*flow)*laneScale*split*CROWD_PATH_WIDTH;
  return {x:direction.x*along+direction.y*side,y:direction.y*along-direction.x*side};
 }
+function crowdRearBaseY(){
+ let {y,r}=geo(),screenMargin=35,maxPathVariation=.12+.12+.025+.018,depth=r*GROUND_Y_SCALE;
+ return -Math.min(1.24,Math.max(0,(y-screenMargin)/Math.max(.001,depth)-maxPathVariation));
+}
 function crowdRearPathPoint(progress,lane,phase,spread=.5,length=CROWD_REAR_PATH_LENGTH){
- let flow=Math.max(0,Math.min(1,progress)),rearY=-1.24-.12*Math.sin(flow*Math.PI)+(spread-.5)*.24+lane*.025+Math.sin(flow*Math.PI*2+phase)*.018;
+ let flow=Math.max(0,Math.min(1,progress)),rearY=crowdRearBaseY()-.12*Math.sin(flow*Math.PI)+(spread-.5)*.24+lane*.025+Math.sin(flow*Math.PI*2+phase)*.018;
  return {x:(flow-.5)*length,y:rearY};
 }
 function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length,convergeAtFar=false){
@@ -921,7 +925,7 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length
  gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_length,length);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*17.5);gl.uniform1ui(u.u_seed,seed);
  gl.uniform1f(u.u_convergeAtFar,convergeAtFar?1:0);
  let orderSpacing=crowdMainSpacing();gl.uniform1f(u.u_ordered,ordered?1:0);gl.uniform1f(u.u_orderSpacing,orderSpacing);gl.uniform1f(u.u_orderBase,orderSpacing*crowdMainGroupSize()*(1-spawnCredit)+(seed-orderedOffset)*orderSpacing);
- gl.uniform1f(u.u_backgroundRoute,backgroundRoute?1:0);gl.uniform1f(u.u_exitRoute,exitRoute?1:0);
+ gl.uniform1f(u.u_backgroundRoute,backgroundRoute?1:0);gl.uniform1f(u.u_exitRoute,exitRoute?1:0);gl.uniform1f(u.u_rearBaseY,crowdRearBaseY());
  gl.drawArraysInstanced(gl.POINTS,0,1,count);
 }
 function drawWaitingCrowd(x,y,r){
