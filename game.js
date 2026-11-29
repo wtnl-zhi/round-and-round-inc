@@ -1241,6 +1241,24 @@ function attachVisitorToBlade(p,blade,localX,localY,angleDelta){
  let carryPace=p.special==='giant'?(manualCranking ? .72 : .28):1;
  p.turn=(p.turn||0)+Math.abs(angleDelta)*carryPace;
 }
+const giantStompGrid=new Map(),giantStompBuckets=[],giantStompHits=new Set();let giantStompBucketsUsed=0;
+function applyGiantStomps(stomps){
+ const cell=.42,radiusSquared=cell*cell,key=(x,y)=>(x+32768)*65536+(y+32768);
+ giantStompGrid.clear();for(let i=0;i<giantStompBucketsUsed;i++)giantStompBuckets[i].length=0;giantStompHits.clear();let bucketsUsed=0;
+ for(let p of people)if(p.state==='inside'||p.state==='approach'){
+  let gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell),k=key(gx,gy),bucket=giantStompGrid.get(k);
+  if(!bucket){bucket=giantStompBuckets[bucketsUsed++];if(!bucket){bucket=[];giantStompBuckets.push(bucket)}giantStompGrid.set(k,bucket)}
+  bucket.push(p);
+ }
+ for(let stomp of stomps){
+  let gx=Math.floor(stomp.x/cell),gy=Math.floor(stomp.y/cell);
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+   let bucket=giantStompGrid.get(key(gx+dx,gy+dy));if(!bucket)continue;
+   for(let q of bucket){if(q===stomp.giant||giantStompHits.has(q))continue;let x=q.x-stomp.x,y=q.y-stomp.y;if(x*x+y*y<radiusSquared){giantStompHits.add(q);q.jump=Math.max(q.jump||0,.085)}}
+  }
+ }
+ giantStompBucketsUsed=bucketsUsed;
+}
 function simulateCrowd(dt,startAngle,omega){
  spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1));
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
@@ -1251,9 +1269,13 @@ function simulateCrowd(dt,startAngle,omega){
  for(let step=0;step<steps;step++){
   let a0=startAngle+omega*sub*step, a1=a0+omega*sub;
   let blades=Array.from({length:count},(_,i)=>{let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count;return {co:Math.cos(oldA),so:Math.sin(oldA),cn:Math.cos(newA),sn:Math.sin(newA)}});
+  const giantStomps=[];
   for(let p of people){
    p.jump=Math.max(0,(p.jump||0)-sub*.22);
-   if(p.special==='giant'&&(p.state==='approach'||p.state==='inside')){p.stepClock=(p.stepClock||0)+sub;if(p.stepClock>=.48){p.stepClock-=.48;p.jump=.04;groundShake=Math.max(groundShake,1.4);for(let q of people)if(q!==p&&(q.state==='inside'||q.state==='approach')&&Math.hypot(q.x-p.x,q.y-p.y)<.42)q.jump=Math.max(q.jump||0,.085)}}
+   if(p.special==='giant'&&(p.state==='approach'||p.state==='inside')){p.stepClock=(p.stepClock||0)+sub;if(p.stepClock>=.48){p.stepClock-=.48;p.jump=.04;groundShake=Math.max(groundShake,1.4);giantStomps.push({x:p.x,y:p.y,giant:p})}}
+  }
+  if(giantStomps.length)applyGiantStomps(giantStomps);
+  for(let p of people){
    if(p.state==='approach'){
     let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),move=(p.special==='giant' ? .72 : Number.isFinite(p.approachSpeed)?p.approachSpeed:1.5)*sub*(S.gulpTime>0?2:1);
     let ox=p.x,oy=p.y,entering;
@@ -1336,9 +1358,11 @@ function simulateCrowd(dt,startAngle,omega){
 // A spatial grid keeps crowd-body separation local instead of comparing every
 // visitor to every other visitor. Door collisions remain the authority for
 // whether an inside visitor can cross a blade or the outer wall.
+const visitorContactGrid=new Map(),visitorContactBuckets=[];let visitorContactBucketsUsed=0;
 function resolveVisitorContacts(finalAngle){
- const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=PERSON_RADIUS*2.2,reach=Math.max(1,Math.ceil(maxRadius*2/cell)),grid=new Map(),before=new Map(),cellKey=(gx,gy)=>(gx+32768)*65536+(gy+32768);
- for(let p of people)if(p.state==='inside')before.set(p,{x:p.x,y:p.y});
+ const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=Math.max(PERSON_RADIUS*2.2,maxRadius+PERSON_RADIUS),grid=visitorContactGrid,cellKey=(gx,gy)=>(gx+32768)*65536+(gy+32768);
+ grid.clear();for(let i=0;i<visitorContactBucketsUsed;i++)visitorContactBuckets[i].length=0;let bucketsUsed=0;
+ for(let p of people)if(p.state==='inside'){p.contactPrevX=p.x;p.contactPrevY=p.y}
  for(let i=0;i<people.length;i++){
   let p=people[i];if(p.state!=='inside'&&p.state!=='approach')continue;
    // Offscreen queue walkers keep their own path motion. Every visible visitor
@@ -1347,11 +1371,11 @@ function resolveVisitorContacts(finalAngle){
    let screenX=cameraX+p.x*cameraRadius,screenY=cameraY+p.y*cameraRadius*GROUND_Y_SCALE;
    if(screenX < -48 || screenX > innerWidth+48 || screenY < -48 || screenY > innerHeight+48)continue;
   }
-  let gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell);
+  let rp=p.bodyRadius||PERSON_RADIUS,gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell),reach=Math.max(1,Math.ceil((rp+maxRadius)/cell));
   for(let dx=-reach;dx<=reach;dx++)for(let dy=-reach;dy<=reach;dy++){
    let bucket=grid.get(cellKey(gx+dx,gy+dy));if(!bucket)continue;
    for(let q of bucket){
-    let rp=p.bodyRadius||PERSON_RADIUS,rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d2=x*x+y*y,min=rp+rq;
+    let rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d2=x*x+y*y,min=rp+rq;
     if(d2>=min*min)continue;
     let d=Math.sqrt(d2);
     if(d<1e-6){let a=(i*2.399963)%6.283185;x=Math.cos(a);y=Math.sin(a);d=0}else{x/=d;y/=d}
@@ -1362,8 +1386,9 @@ function resolveVisitorContacts(finalAngle){
     else{let massP=rp*rp,massQ=rq*rq,moveP=penetration*massQ/(massP+massQ),moveQ=penetration*massP/(massP+massQ);p.x+=x*moveP;p.y+=y*moveP;q.x-=x*moveQ;q.y-=y*moveQ}
    }
   }
-  let key=cellKey(gx,gy),bucket=grid.get(key);if(bucket)bucket.push(p);else grid.set(key,[p]);
+  let key=cellKey(gx,gy),bucket=grid.get(key);if(bucket)bucket.push(p);else{bucket=visitorContactBuckets[bucketsUsed++];if(!bucket){bucket=[];visitorContactBuckets.push(bucket)}grid.set(key,bucket);bucket.push(p)}
  }
+ visitorContactBucketsUsed=bucketsUsed;
  const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
  const blades=Array.from({length:count},(_,i)=>{let a=finalAngle+i*Math.PI*2/count;return {c:Math.cos(a),s:Math.sin(a)}});
  for(let p of people){
@@ -1373,11 +1398,11 @@ function resolveVisitorContacts(finalAngle){
    p.x=co*p.doorLocalX-si*p.doorLocalY;p.y=si*p.doorLocalX+co*p.doorLocalY;continue;
   }
   // A neighbour cannot push a person through a door panel during separation.
-  let prev=before.get(p);
-  if(Math.abs(p.x-prev.x)<1e-9&&Math.abs(p.y-prev.y)<1e-9)continue;
+  let prevX=p.contactPrevX,prevY=p.contactPrevY;
+  if(Math.abs(p.x-prevX)<1e-9&&Math.abs(p.y-prevY)<1e-9)continue;
   const window=bladeCandidateWindow(p.x,p.y,finalAngle,finalAngle,count,profileBounds,p.bodyRadius||PERSON_RADIUS);
   for(let j=0;j<window.size;j++){
-   let i=window.all?j:((window.center+j-window.reach)%count+count)%count,{c,s}=blades[i],ox=c*prev.x+s*prev.y,oy=-s*prev.x+c*prev.y;
+   let i=window.all?j:((window.center+j-window.reach)%count+count)%count,{c,s}=blades[i],ox=c*prevX+s*prevY,oy=-s*prevX+c*prevY;
    let lx=c*p.x+s*p.y,ly=-s*p.x+c*p.y;
    let touched=false;
    for(let segment of shape){
