@@ -86,7 +86,7 @@ function makeCrowdRenderer(){
  const vertex=`#version 300 es
 precision highp float;precision highp int;
 uniform vec2 u_resolution;uniform vec2 u_center;uniform vec2 u_direction;
-uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;
+uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;
 uniform uint u_seed;uniform float u_convergeAtFar;out float v_tone;
 uint hash(uint n){n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;return n;}
 float random01(uint n){return float(hash(n))/4294967295.0;}
@@ -104,7 +104,12 @@ void main(){
  float laneScale=clamp(u_length/3.55,0.12,1.0),farSplit=mix(1.0,(1.0-pathFlow)*3.0,u_convergeAtFar),split=min(1.0,min(pathFlow*10.0,farSplit));
  float side=(lane*pathFlow*(1.2+edge*.35)+(v-.5)*pathFlow*.8+(bend-.5)*pathFlow*.35+sin(pathFlow*8.4+phase)*.06*pathFlow)*laneScale*split*${CROWD_PATH_WIDTH.toFixed(2)};
  vec2 ground;
- if(u_backgroundRoute>0.5){
+ if(u_exitRoute>0.5){
+  float t=pathFlow,t2=t*t,t3=t2*t,fade=smoothstep(0.0,.34,t);
+  vec2 p0=vec2(.51,-.8833459),p1=vec2(.55,-1.0),p2=vec2(1.2,-1.7),p3=vec2(u_length,-1.24);
+  ground=(1.0-3.0*t+3.0*t2-t3)*p0+(3.0*t-6.0*t2+3.0*t3)*p1+(3.0*t2-3.0*t3)*p2+t3*p3;
+  ground.y+=(lane*.025+(v-.5)*.24+sin(t*6.2831853+phase)*.018)*fade;
+ }else if(u_backgroundRoute>0.5){
   float rearY=-1.24-.12*sin(pathFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(pathFlow*6.2831853+phase)*.018;
   ground=vec2((pathFlow-.5)*u_length,rearY);
  }else ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
@@ -130,7 +135,7 @@ void main(){
  const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);return null}
  gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
- const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute'];
+ const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute'];
  const uniforms=Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));
  return {gl,program,uniforms};
 }
@@ -845,8 +850,8 @@ function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length,con
  return {x:entry.x*.88+offset.x,y:entry.y*.88+offset.y};
 }
 function crowdExitPoint(progress,lane,phase,spread,length=CROWD_MAIN_PATH_LENGTH){
- let offset=crowdPathPoint(EXIT,progress,lane,phase,spread,length);
- return {x:EXIT.x*1.02+offset.x,y:EXIT.y*1.02+offset.y};
+ let t=Math.max(0,Math.min(1,progress)),t2=t*t,t3=t2*t,fade=smoothstep01(t/.34),p0={x:EXIT.x*1.02,y:EXIT.y*1.02},p1={x:.55,y:-1},p2={x:1.2,y:-1.7},p3={x:length,y:-1.24},u=1-t;
+ return {x:u*u*u*p0.x+3*u*u*t*p1.x+3*u*t2*p2.x+t3*p3.x,y:u*u*u*p0.y+3*u*u*t*p1.y+3*u*t2*p2.y+t3*p3.y+(lane*.025+(spread-.5)*.24+Math.sin(t*Math.PI*2+phase)*.018)*fade};
 }
 function foregroundQueueLayout(population){
  let entries=[],index=0,specialIndex=0,limit=Math.min(Math.floor(Math.max(0,population)),CROWD_HANDOFF_QUEUE_SIZE),groupSize=crowdMainGroupSize(),total=Math.floor(Math.max(0,population));
@@ -865,31 +870,31 @@ function aggregateExitPopulation(total=S.total){
  let physical=people.reduce((sum,p)=>sum+(p.state==='exit'&&Number.isFinite(p.admittedCount)?Math.max(0,p.admittedCount):0),0);
  return Math.max(0,total-physical);
 }
-function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset){
+function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false){
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
-  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset),lane=(id&1)?1:-1,point=backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset),lane=(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,crowdWalkerScale(flow,count)*(backgroundRoute ? 0.72 : 1),0,time*7+p.phase);
  }
 }
-function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset){
+function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false){
  let visiblePopulation=Math.min(population,settings.crowdLimit),count=Math.min(distantCrowd.length,Math.floor(Math.max(0,visiblePopulation)));if(!count)return;
- if(count<=240){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset);return}
+ if(count<=240){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset,exitRoute);return}
  crowdPointCount+=count;
  for(let i=0;i<count;i++){
-  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset),lane=(id&1)?1:-1,point=backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset),lane=(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-32&&py<innerHeight+32){let size=(.88+p.phase/6.28*.24)*(backgroundRoute?0.72:1-Math.max(0,Math.min(1,flow))*.38);drawCrowdSprite(px,py,size,p.phase)}
  }
 }
-function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=seed){
+function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=seed,exitRoute=false){
  let count=Math.min(settings.crowdLimit,Math.floor(Math.max(0,population)));if(!count)return;
  crowdPointCount+=count;
- if(count<=240){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed,length,convergeAtFar,ordered,backgroundRoute,orderedOffset);return}
+ if(count<=240){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed,length,convergeAtFar,ordered,backgroundRoute,orderedOffset,exitRoute);return}
  let {gl,program,uniforms:u}=crowdRenderer;gl.useProgram(program);
  gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
  gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_length,length);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*17.5);gl.uniform1ui(u.u_seed,seed);
  gl.uniform1f(u.u_convergeAtFar,convergeAtFar?1:0);
  let orderSpacing=crowdMainSpacing();gl.uniform1f(u.u_ordered,ordered?1:0);gl.uniform1f(u.u_orderSpacing,orderSpacing);gl.uniform1f(u.u_orderBase,orderSpacing*crowdMainGroupSize()*(1-spawnCredit)+(seed-orderedOffset)*orderSpacing);
- gl.uniform1f(u.u_backgroundRoute,backgroundRoute?1:0);
+ gl.uniform1f(u.u_backgroundRoute,backgroundRoute?1:0);gl.uniform1f(u.u_exitRoute,exitRoute?1:0);
  gl.drawArraysInstanced(gl.POINTS,0,1,count);
 }
 function drawWaitingCrowd(x,y,r){
@@ -900,7 +905,7 @@ function drawWaitingCrowd(x,y,r){
  if(S.meta.site==='main')left=Math.floor(S.total*.03);
  let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
  if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
- const flows=[],addFlow=(target,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx:x+target.x*r,cy:y+target.y*r*GROUND_Y_SCALE,cr:r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset})};
+ const flows=[],addFlow=(target,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx:x+target.x*r,cy:y+target.y*r*GROUND_Y_SCALE,cr:r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset,exitRoute})};
  if(S.meta.site==='main'){
   // The foreground queue leads directly into physical visitors. Ambient
   // pedestrians cross behind the rotor and never join the entrance lane.
@@ -908,23 +913,23 @@ function drawWaitingCrowd(x,y,r){
   crowdPointCount=foregroundQueueCount;
   let remainingQueue=Math.max(0,Math.floor(walkInQueue)-foregroundQueueCount);
   if(remainingQueue)addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,remainingQueue,false,foregroundQueueOffset+foregroundQueueCount,CROWD_MAIN_PATH_LENGTH,false,true,false,foregroundQueueOffset);
-  let ambientCount=Math.max(0,Math.floor(left));if(ambientCount)addFlow({x:0,y:-1.24},ENTRY,ambientCount,false,12011,CROWD_MAIN_PATH_LENGTH,false,false,true);
+  let ambientCount=Math.max(0,Math.floor(left));if(ambientCount)addFlow({x:0,y:0},ENTRY,ambientCount,true,12011,CROWD_MAIN_PATH_LENGTH,false,false,true);
  }else addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,left,false,0,3.55);
  if(right)addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,right,false,12011);
  if(helicopter){let sideA=Math.ceil(helicopter*.5),sideB=helicopter-sideA;addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,sideA,false,24013);addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,sideB,false,30017)}
  sources.forEach((source,i)=>{let target=source.entrySide===1?ENTRY_RIGHT:ENTRY,tx=target.x*.88,ty=target.y*.88,dx=source.x-tx,dy=source.y-ty,d=Math.hypot(dx,dy);if(d>.04)addFlow({x:tx,y:ty},{x:dx/d,y:dy/d},source.remaining,false,36011+i*12007,d,true)});
- addFlow({x:EXIT.x*1.02,y:EXIT.y*1.02},EXIT,aggregateExitPopulation(),true,7319);
+ let mainExitRoute=S.meta.site==='main';addFlow(mainExitRoute?{x:0,y:0}:{x:EXIT.x*1.02,y:EXIT.y*1.02},EXIT,aggregateExitPopulation(),true,7319,CROWD_MAIN_PATH_LENGTH,false,false,false,7319,mainExitRoute);
  // The crowd setting is one shared budget for every visible stream, rather
  // than a separate million-person allowance for every side of the door.
  const frameLimit=Math.max(0,Math.min(settings.crowdLimit,crowdRenderer?settings.crowdLimit:distantCrowd.length)-foregroundQueueCount),requested=flows.reduce((sum,flow)=>sum+flow.count,0);
- if(requested<=frameLimit)flows.forEach(flow=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,flow.count,flow.outward,flow.offset,flow.length,flow.convergeAtFar,flow.ordered,flow.backgroundRoute,flow.orderedOffset));
+ if(requested<=frameLimit)flows.forEach(flow=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,flow.count,flow.outward,flow.offset,flow.length,flow.convergeAtFar,flow.ordered,flow.backgroundRoute,flow.orderedOffset,flow.exitRoute));
  else if(frameLimit>0&&flows.length){
   const minimum=Math.max(1,Math.floor(frameLimit/flows.length*.1)),assigned=flows.map(flow=>Math.min(flow.count,minimum)),base=assigned.reduce((sum,count)=>sum+count,0),remaining=Math.max(0,frameLimit-base),weights=flows.map((flow,i)=>Math.sqrt(Math.max(0,flow.count-assigned[i]))),weightTotal=weights.reduce((sum,weight)=>sum+weight,0),shares=[];
   let allocated=base;
   if(weightTotal>0)for(let i=0;i<flows.length;i++){let exact=remaining*weights[i]/weightTotal,whole=Math.floor(exact);assigned[i]+=whole;allocated+=whole;shares.push({i,fraction:exact-whole})}
   shares.sort((a,b)=>b.fraction-a.fraction||a.i-b.i);
   for(let i=0;allocated<frameLimit&&i<shares.length;i++,allocated++)assigned[shares[i].i]++;
-  flows.forEach((flow,i)=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,Math.min(flow.count,assigned[i]),flow.outward,flow.offset,flow.length,flow.convergeAtFar,flow.ordered,flow.backgroundRoute,flow.orderedOffset));
+  flows.forEach((flow,i)=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,Math.min(flow.count,assigned[i]),flow.outward,flow.offset,flow.length,flow.convergeAtFar,flow.ordered,flow.backgroundRoute,flow.orderedOffset,flow.exitRoute));
  }
 }
 
@@ -1120,6 +1125,13 @@ function bladeHalfWidth(t){
  return .02+.043*Math.sin(Math.PI*.5*t);
 }
 function bladeSegments(shape){return shape.slice(0,-1).map((A,j)=>{let B=shape[j+1],vx=B.x-A.x,vy=B.y-A.y,len=Math.hypot(vx,vy);return {ax:A.x,ay:A.y,ux:vx/len,uy:vy/len,len,collisionRadius:PERSON_RADIUS+bladeHalfWidth((j+.5)/(shape.length-1))}})}
+function bladeProfileBounds(profile){let min=Infinity,max=-Infinity,maxWidth=0;for(let i=0;i<profile.length;i++){let p=profile[i],angle=Math.atan2(p.y,p.x);min=Math.min(min,angle);max=Math.max(max,angle);maxWidth=Math.max(maxWidth,bladeHalfWidth(i/(profile.length-1)))}return {min,max,mid:(min+max)*.5,maxWidth}}
+function bladeCandidateWindow(x,y,a0,a1,count,bounds,bodyRadius=PERSON_RADIUS){
+ let radius=Math.hypot(x,y),padding=Math.asin(Math.min(1,(bodyRadius+bounds.maxWidth)/Math.max(.001,radius)))+Math.abs(a1-a0)*.5,step=Math.PI*2/count,half=(bounds.max-bounds.min)*.5+padding;
+ if(radius<=bodyRadius+bounds.maxWidth)return {all:true,center:0,reach:0,size:count};
+ let reach=Math.floor((half+step*.5)/step);if(reach>=Math.floor(count/2))return {all:true,center:0,reach:0,size:count};
+ let center=Math.round((Math.atan2(y,x)-(a0+a1)*.5-bounds.mid)/step);return {all:false,center,reach,size:reach*2+1};
+}
 function resolveBladeSegmentContact(x,y,oldX,oldY,segment,radius){
  const {ax,ay,ux,uy,len}=segment,along=ux*(x-ax)+uy*(y-ay),oldAlong=ux*(oldX-ax)+uy*(oldY-ay),side=ux*(y-ay)-uy*(x-ax),oldSide=ux*(oldY-ay)-uy*(oldX-ax),crossed=oldSide*side<0&&Math.max(along,oldAlong)>-radius&&Math.min(along,oldAlong)<len+radius;
  const nearest=Math.max(0,Math.min(len,along)),qx=ax+ux*nearest,qy=ay+uy*nearest,dx=x-qx,dy=y-qy,distance=Math.hypot(dx,dy);
@@ -1178,9 +1190,11 @@ function startFlying(p,omega){
  if(p.species)unlockAchievement('complaintFiled',true);
  if(!S.meta.achievements.safetyViolation)unlockAchievement('safetyViolation',true);checkGameAchievements(true);
 }
-function blockApproachOnBlade(p,oldX,oldY,a0,a1,shape,count){
+function blockApproachOnBlade(p,oldX,oldY,a0,a1,shape,count,profileBounds,candidateX=p.x,candidateY=p.y){
  const bodyRadius=p.bodyRadius||PERSON_RADIUS;
- for(let i=0;i<count;i++){
+ const window=bladeCandidateWindow(candidateX,candidateY,a0,a1,count,profileBounds,bodyRadius);
+ for(let j=0;j<window.size;j++){
+  let i=window.all?j:((window.center+j-window.reach)%count+count)%count;
   let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count,co=Math.cos(oldA),so=Math.sin(oldA),cn=Math.cos(newA),sn=Math.sin(newA);
   let oldXLocal=co*oldX+so*oldY,oldYLocal=-so*oldX+co*oldY,localX=cn*p.x+sn*p.y,localY=-sn*p.x+cn*p.y;
   for(let segment of shape){
@@ -1199,7 +1213,7 @@ function attachVisitorToBlade(p,blade,localX,localY,angleDelta){
 function simulateCrowd(dt,startAngle,omega){
  spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1));
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
- const shape=bladeSegments(bladePoints()),count=doorBladeCount();
+ const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
  const bladeReach=shape.reduce((reach,segment)=>Math.max(reach,Math.hypot(segment.ax,segment.ay)+segment.len+segment.collisionRadius),0);
  for(let p of people){if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;if(S.meta.site==='airport'&&p.deadline>0)p.deadline=Math.max(0,p.deadline-dt);if(p.heliTime>0)p.heliTime=Math.max(0,p.heliTime-dt)}
  let steps=Math.max(1,Math.ceil(Math.abs(omega)*dt/.045)), sub=dt/steps;
@@ -1220,7 +1234,7 @@ function simulateCrowd(dt,startAngle,omega){
     }else if(entering=d<=move){p.x=tx;p.y=ty}else{p.x+=dx/(d||1)*move;p.y+=dy/(d||1)*move}
     let pathX=p.x-ox,pathY=p.y-oy,pathLengthSquared=pathX*pathX+pathY*pathY,pathT=pathLengthSquared>1e-12?Math.max(0,Math.min(1,-(ox*pathX+oy*pathY)/pathLengthSquared)):0;
     let closestX=ox+pathX*pathT,closestY=oy+pathY*pathT,bodyReach=bladeReach+Math.max(0,(p.bodyRadius||PERSON_RADIUS)-PERSON_RADIUS);
-    let contact=closestX*closestX+closestY*closestY<=bodyReach*bodyReach?blockApproachOnBlade(p,ox,oy,a0,a1,shape,count):null;
+    let contact=closestX*closestX+closestY*closestY<=bodyReach*bodyReach?blockApproachOnBlade(p,ox,oy,a0,a1,shape,count,profileBounds,closestX,closestY):null;
     if(contact){
      // Contact stops the visitor at the panel even while the rotor is still.
      // Once it moves, the same contact transfers the visitor into the blade's
@@ -1244,7 +1258,9 @@ function simulateCrowd(dt,startAngle,omega){
      // Visitors wait in the compartment until a moving leaf physically catches
      // their body; they cannot walk through the revolving panels on their own.
      const ox=p.x,oy=p.y;
-     for(let i=0;i<blades.length;i++){
+     const window=bladeCandidateWindow(ox,oy,a0,a1,count,profileBounds,bodyRadius);
+     for(let j=0;j<window.size;j++){
+      let i=window.all?j:((window.center+j-window.reach)%count+count)%count;
       let {co,so,cn,sn}=blades[i],oldX=co*ox+so*oy,oldY=-so*ox+co*oy,localX=cn*ox+sn*oy,localY=-sn*ox+cn*oy,bladeContact=false;
       for(let segment of shape){
        let collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS),contact=resolveBladeSegmentContact(localX,localY,oldX,oldY,segment,collisionRadius);
@@ -1316,7 +1332,7 @@ function resolveVisitorContacts(finalAngle){
   }
   let key=gx+','+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(p);
  }
- const shape=bladeSegments(bladePoints()),count=doorBladeCount();
+ const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
  const blades=Array.from({length:count},(_,i)=>{let a=finalAngle+i*Math.PI*2/count;return {c:Math.cos(a),s:Math.sin(a)}});
  for(let p of people){
   if(p.state!=='inside')continue;
@@ -1327,8 +1343,9 @@ function resolveVisitorContacts(finalAngle){
   // A neighbour cannot push a person through a door panel during separation.
   let prev=before.get(p);
   if(Math.abs(p.x-prev.x)<1e-9&&Math.abs(p.y-prev.y)<1e-9)continue;
-  for(let blade of blades){
-   let {c,s}=blade,ox=c*prev.x+s*prev.y,oy=-s*prev.x+c*prev.y;
+  const window=bladeCandidateWindow(p.x,p.y,finalAngle,finalAngle,count,profileBounds,p.bodyRadius||PERSON_RADIUS);
+  for(let j=0;j<window.size;j++){
+   let i=window.all?j:((window.center+j-window.reach)%count+count)%count,{c,s}=blades[i],ox=c*prev.x+s*prev.y,oy=-s*prev.x+c*prev.y;
    let lx=c*p.x+s*p.y,ly=-s*p.x+c*p.y;
    let touched=false;
    for(let segment of shape){
