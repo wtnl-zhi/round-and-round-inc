@@ -723,6 +723,30 @@ function drawHub(x,y,r,count){
  ellipse(x,y,r*.06,r*.06*GROUND_Y_SCALE,'#111','#111',1.5);
  ellipse(x,y,r*.024,r*.024*GROUND_Y_SCALE,'#fff','#111',1.4);
 }
+function drawCrankWheel(x,y,r,a){
+ // The crank wheel sits over the axle while the player is turning it. Its
+ // spokes and rim follow the hand direction, matching the wheel in the game.
+ let outer=r*.29,inner=r*.255,hub=r*.071;
+ ctx.save();ctx.translate(x,y);ctx.scale(1,GROUND_Y_SCALE);ctx.rotate(a);
+ ctx.beginPath();ctx.arc(0,0,outer,0,Math.PI*2);ctx.arc(0,0,inner,0,Math.PI*2,true);
+ ctx.fillStyle='#fff';ctx.fill('evenodd');
+ ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);
+ ctx.beginPath();ctx.arc(0,0,outer,0,Math.PI*2);ctx.stroke();
+ ctx.beginPath();ctx.arc(0,0,inner,0,Math.PI*2);ctx.stroke();
+ ctx.lineCap='round';
+ for(let i=0;i<8;i++){
+  let spoke=i*Math.PI/4,ux=Math.cos(spoke),uy=Math.sin(spoke),start=hub*.83,end=inner*.91;
+  ctx.beginPath();ctx.moveTo(ux*start,uy*start);ctx.lineTo(ux*end,uy*end);ctx.strokeStyle='#111';ctx.lineWidth=Math.max(2,r*.022);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(ux*start,uy*start);ctx.lineTo(ux*end,uy*end);ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,r*.009);ctx.stroke();
+ }
+ ctx.beginPath();ctx.arc(0,0,hub,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.stroke();
+ // Rectangular grip on the rim: its position is the visible pointer/rotation cue.
+ let gripW=r*.075,gripH=r*.105;
+ ctx.beginPath();ctx.roundRect(outer-gripW*.72,-gripH/2,gripW,gripH,gripW*.2);ctx.fillStyle='#111';ctx.fill();
+ ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,r*.006);ctx.stroke();
+ ctx.beginPath();ctx.ellipse(outer-gripW*.22,0,gripW*.12,gripH*.28,0,0,Math.PI*2);ctx.fillStyle='#777';ctx.fill();
+ ctx.restore();
+}
 function drawStation(sx,sy,scale=1){
  ctx.save();ctx.translate(sx,sy);ctx.transform(1,.36,-.45,.5,0,0);ctx.scale(scale,scale);
  ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.fillRect(-42,-34,84,68);ctx.strokeRect(-42,-34,84,68);
@@ -913,7 +937,9 @@ function draw(){
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
  for(let p of people)if(p.state==='inside'){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);person(px,py,guestScale(p,r),0,guestWalkPhase(p),p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
  for(let load of deliveryLoads)drawDeliveryLoad(x+load.x*r,y+load.y*r*GROUND_Y_SCALE,Math.max(1,r/100),load.rot);
- drawHub(x,y,r,bladeCount);
+ let crankActive=drag!==null||space||controllerHold||manualPending>0;
+ let mouseDrawing=drag!==null&&sinceDragMove<=.2,crankAngle=mouseDrawing?drag:angle;
+ if(crankActive)drawCrankWheel(x,y,r,crankAngle);else drawHub(x,y,r,bladeCount);
  if(S.meta.orbitalGift){ctx.save();ctx.translate(x+r*.24,y-r*.16);ctx.rotate(-Math.PI/4);ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.beginPath();ctx.arc(0,0,r*.105,-.55,Math.PI+.55);ctx.stroke();ctx.beginPath();ctx.arc(0,0,r*.105,Math.PI-.55,Math.PI*2+.55);ctx.stroke();ctx.restore();ellipse(x+r*.24,y-r*.16,r*.025,r*.025,'#111')}
  for(let v of vehicles){
   if(v.t<0)continue;let position=vehiclePosition(v),vx=position.x,vy=position.y;
@@ -949,12 +975,9 @@ function draw(){
  for(let p of people)if(p.state==='exit'||p.state==='flying'){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);person(px,py,guestScale(p,r,.42),p.rot||0,guestWalkPhase(p),p.special,p.suitcase,p.species);drawPassengerDeadline(px,py,p)}
  for(let bag of flyingSuitcases)drawSuitcase(x+bag.x*r,y+bag.y*r*GROUND_Y_SCALE,Math.max(.7,r/220),bag.rot);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
- let crankActive=drag!==null||space||controllerHold||manualPending>0;
  if(crankActive||!S.meta.controlHintSeen){
   ctx.save();ctx.strokeStyle='#222';ctx.lineWidth=Math.max(1.4,r*.004);
   for(let i=0;i<18;i++){let center=i*Math.PI/9;ctx.beginPath();ctx.ellipse(x,y,r*1.27,r*1.27*GROUND_Y_SCALE,0,center-.055,center+.055);ctx.stroke()}
-  if(crankActive){let px=pointerPos?.x??(x+Math.cos(angle)*r*.8),py=pointerPos?.y??(y+Math.sin(angle)*r*.8*GROUND_Y_SCALE),mouseDrawing=drag!==null&&sinceDragMove<=.2,crankAngle=mouseDrawing?drag:angle;
-   ctx.save();ctx.translate(px,py);ctx.rotate(crankAngle);ctx.beginPath();ctx.ellipse(0,0,11,6,0,0,Math.PI*2);ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.stroke();line(-4,0,4,0,1.2,'#111');line(0,-3,0,3,1.2,'#111');ellipse(0,0,2.5,2.5,'#fff','#111',1.2);ctx.restore()}
   ctx.restore();
  }
  // Door level is anchored to the world instead of the viewport UI.
