@@ -1324,14 +1324,15 @@ function simulateCrowd(dt,startAngle,omega){
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
  const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
  const bladeReach=shape.reduce((reach,segment)=>Math.max(reach,Math.hypot(segment.ax,segment.ay)+segment.len+PERSON_RADIUS+segment.halfWidth*(S.blade===0?2:1)),0);
- for(let p of people){if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;if(S.meta.site==='airport'&&p.deadline>0)p.deadline=Math.max(0,p.deadline-dt);if(p.heliTime>0)p.heliTime=Math.max(0,p.heliTime-dt)}
  let steps=Math.max(1,Math.ceil(Math.abs(omega)*dt/.045)), sub=dt/steps;
+ let removedVisitor=false;
  for(let step=0;step<steps;step++){
   let a0=startAngle+omega*sub*step, a1=a0+omega*sub;
   let blades=Array.from({length:count},(_,i)=>{let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count;return {co:Math.cos(oldA),so:Math.sin(oldA),cn:Math.cos(newA),sn:Math.sin(newA),collisionAngle:(oldA+newA)*.5}});
   const giantStomps=[];
   for(let p of people){
-   p.jump=Math.max(0,(p.jump||0)-sub*.22);
+   if(step===0){if(p.state==='done')removedVisitor=true;if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;if(S.meta.site==='airport'&&p.deadline>0)p.deadline=Math.max(0,p.deadline-dt);if(p.heliTime>0)p.heliTime=Math.max(0,p.heliTime-dt)}
+   if(p.jump>0)p.jump=Math.max(0,p.jump-sub*.22);
    if(p.special==='giant'&&(p.state==='approach'||p.state==='inside')){p.stepClock=(p.stepClock||0)+sub;if(p.stepClock>=.48){p.stepClock-=.48;p.jump=.04;groundShake=Math.max(groundShake,1.4);giantStomps.push({x:p.x,y:p.y,giant:p})}}
   }
   if(giantStomps.length)applyGiantStomps(giantStomps);
@@ -1405,13 +1406,14 @@ function simulateCrowd(dt,startAngle,omega){
     else if(!carried&&radius>(atExit?1.02:.88)){let limit=atExit?1.02:.88;p.x*=limit/radius;p.y*=limit/radius}
    }else if(p.state==='exit'){
     advanceExitingVisitor(p,sub);
+    if(p.state==='done')removedVisitor=true;
    }else if(p.state==='flying'){
     p.flight+=sub;p.x+=p.vx*sub;p.y+=p.vy*sub;p.vy+=1.2*sub;p.rot+=sub*8;
-    if(p.flight>1.5){if(p.special){let entry=guestEntry(p);p.state='approach';p.flowLane=Math.sign(p.flowLane||p.lane)||1;p.flowSpread=Number.isFinite(p.flowSpread)?p.flowSpread:.5;p.pathDirection=entry;p.pathLength=3.55;p.pathProgress=.26;p.pathConvergeAtFar=false;let point=crowdVisitorPoint(entry,entry,p.pathProgress,p.flowLane,p.phase||0,p.flowSpread,p.pathLength);p.x=point.x;p.y=point.y;p.rot=0}else{queue+=p.weight;p.state='done'}}
+    if(p.flight>1.5){if(p.special){let entry=guestEntry(p);p.state='approach';p.flowLane=Math.sign(p.flowLane||p.lane)||1;p.flowSpread=Number.isFinite(p.flowSpread)?p.flowSpread:.5;p.pathDirection=entry;p.pathLength=3.55;p.pathProgress=.26;p.pathConvergeAtFar=false;let point=crowdVisitorPoint(entry,entry,p.pathProgress,p.flowLane,p.phase||0,p.flowSpread,p.pathLength);p.x=point.x;p.y=point.y;p.rot=0}else{queue+=p.weight;p.state='done';removedVisitor=true}}
    }
   }
  }
- people=people.filter(p=>p.state!=='done');
+ if(removedVisitor){let remaining=0;for(let p of people)if(p.state!=='done')people[remaining++]=p;people.length=remaining}
  resolveVisitorContacts(startAngle+omega*dt);
 }
 
