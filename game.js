@@ -9,7 +9,7 @@ const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=10000,CROWD_HANDOFF_QUEUE_SIZE=12;
 const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
-const settingDefaults={theme:'light',brightness:100,zoom:.7,projectionVersion:2,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
+const settingDefaults={theme:'light',brightness:100,zoom:.7,projectionVersion:2,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
 try{
@@ -865,30 +865,30 @@ function aggregateExitPopulation(total=S.total){
  let physical=people.reduce((sum,p)=>sum+(p.state==='exit'&&Number.isFinite(p.admittedCount)?Math.max(0,p.admittedCount):0),0);
  return Math.max(0,total-physical);
 }
-function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false){
+function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset){
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
-  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),offset),lane=(id&1)?1:-1,point=backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset),lane=(id&1)?1:-1,point=backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,crowdWalkerScale(flow,count)*(backgroundRoute ? 0.72 : 1),0,time*7+p.phase);
  }
 }
-function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false){
+function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset){
  let visiblePopulation=Math.min(population,settings.crowdLimit),count=Math.min(distantCrowd.length,Math.floor(Math.max(0,visiblePopulation)));if(!count)return;
- if(count<=240){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute);return}
+ if(count<=240){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset);return}
  crowdPointCount+=count;
  for(let i=0;i<count;i++){
-  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),offset),lane=(id&1)?1:-1,point=backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset),lane=(id&1)?1:-1,point=backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-32&&py<innerHeight+32){let size=(.88+p.phase/6.28*.24)*(backgroundRoute?0.72:1-Math.max(0,Math.min(1,flow))*.38);drawCrowdSprite(px,py,size,p.phase)}
  }
 }
-function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false){
+function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=seed){
  let count=Math.min(settings.crowdLimit,Math.floor(Math.max(0,population)));if(!count)return;
  crowdPointCount+=count;
- if(count<=240){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed,length,convergeAtFar,ordered,backgroundRoute);return}
+ if(count<=240){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed,length,convergeAtFar,ordered,backgroundRoute,orderedOffset);return}
  let {gl,program,uniforms:u}=crowdRenderer;gl.useProgram(program);
  gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
  gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_length,length);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*17.5);gl.uniform1ui(u.u_seed,seed);
  gl.uniform1f(u.u_convergeAtFar,convergeAtFar?1:0);
- gl.uniform1f(u.u_ordered,ordered?1:0);gl.uniform1f(u.u_orderSpacing,crowdMainSpacing());gl.uniform1f(u.u_orderBase,crowdMainSpacing()*crowdMainGroupSize()*(1-spawnCredit));
+ let orderSpacing=crowdMainSpacing();gl.uniform1f(u.u_ordered,ordered?1:0);gl.uniform1f(u.u_orderSpacing,orderSpacing);gl.uniform1f(u.u_orderBase,orderSpacing*crowdMainGroupSize()*(1-spawnCredit)+(seed-orderedOffset)*orderSpacing);
  gl.uniform1f(u.u_backgroundRoute,backgroundRoute?1:0);
  gl.drawArraysInstanced(gl.POINTS,0,1,count);
 }
@@ -900,14 +900,14 @@ function drawWaitingCrowd(x,y,r){
  if(S.meta.site==='main')left=Math.floor(S.total*.03);
  let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
  if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
- const flows=[],addFlow=(target,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx:x+target.x*r,cy:y+target.y*r*GROUND_Y_SCALE,cr:r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute})};
+ const flows=[],addFlow=(target,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx:x+target.x*r,cy:y+target.y*r*GROUND_Y_SCALE,cr:r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset})};
  if(S.meta.site==='main'){
   // The foreground queue leads directly into physical visitors. Ambient
   // pedestrians cross behind the rotor and never join the entrance lane.
   let preview=foregroundQueueLayout(walkInQueue);foregroundQueueCount=preview.covered;
   crowdPointCount=foregroundQueueCount;
   let remainingQueue=Math.max(0,Math.floor(walkInQueue)-foregroundQueueCount);
-  if(remainingQueue)addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,remainingQueue,false,foregroundQueueOffset+foregroundQueueCount,CROWD_MAIN_PATH_LENGTH,false,true);
+  if(remainingQueue)addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,remainingQueue,false,foregroundQueueOffset+foregroundQueueCount,CROWD_MAIN_PATH_LENGTH,false,true,false,foregroundQueueOffset);
   let ambientCount=Math.max(0,Math.floor(left));if(ambientCount)addFlow({x:0,y:-1.24},ENTRY,ambientCount,false,12011,CROWD_MAIN_PATH_LENGTH,false,false,true);
  }else addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,left,false,0,3.55);
  if(right)addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,right,false,12011);
@@ -917,14 +917,14 @@ function drawWaitingCrowd(x,y,r){
  // The crowd setting is one shared budget for every visible stream, rather
  // than a separate million-person allowance for every side of the door.
  const frameLimit=Math.max(0,Math.min(settings.crowdLimit,crowdRenderer?settings.crowdLimit:distantCrowd.length)-foregroundQueueCount),requested=flows.reduce((sum,flow)=>sum+flow.count,0);
- if(requested<=frameLimit)flows.forEach(flow=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,flow.count,flow.outward,flow.offset,flow.length,flow.convergeAtFar,flow.ordered,flow.backgroundRoute));
+ if(requested<=frameLimit)flows.forEach(flow=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,flow.count,flow.outward,flow.offset,flow.length,flow.convergeAtFar,flow.ordered,flow.backgroundRoute,flow.orderedOffset));
  else if(frameLimit>0&&flows.length){
   const minimum=Math.max(1,Math.floor(frameLimit/flows.length*.1)),assigned=flows.map(flow=>Math.min(flow.count,minimum)),base=assigned.reduce((sum,count)=>sum+count,0),remaining=Math.max(0,frameLimit-base),weights=flows.map((flow,i)=>Math.sqrt(Math.max(0,flow.count-assigned[i]))),weightTotal=weights.reduce((sum,weight)=>sum+weight,0),shares=[];
   let allocated=base;
   if(weightTotal>0)for(let i=0;i<flows.length;i++){let exact=remaining*weights[i]/weightTotal,whole=Math.floor(exact);assigned[i]+=whole;allocated+=whole;shares.push({i,fraction:exact-whole})}
   shares.sort((a,b)=>b.fraction-a.fraction||a.i-b.i);
   for(let i=0;allocated<frameLimit&&i<shares.length;i++,allocated++)assigned[shares[i].i]++;
-  flows.forEach((flow,i)=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,Math.min(flow.count,assigned[i]),flow.outward,flow.offset,flow.length,flow.convergeAtFar,flow.ordered,flow.backgroundRoute));
+  flows.forEach((flow,i)=>drawFlow(flow.cx,flow.cy,flow.cr,flow.direction,Math.min(flow.count,assigned[i]),flow.outward,flow.offset,flow.length,flow.convergeAtFar,flow.ordered,flow.backgroundRoute,flow.orderedOffset));
  }
 }
 
