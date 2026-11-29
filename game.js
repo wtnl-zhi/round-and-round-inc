@@ -8,7 +8,7 @@ const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=30000,CROWD_HANDOFF_QUEUE_SIZE=12;
-const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_REAR_AMBIENT_BASE=90,CROWD_REAR_AMBIENT_SHARE=.2,CROWD_REAR_AMBIENT_SEED=110000,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
+const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_REAR_AMBIENT_BASE=90,CROWD_REAR_AMBIENT_SHARE=.2,CROWD_REAR_AMBIENT_SEED=110000,CROWD_REAR_IDENTITY_SALT=173,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.95,projectionVersion:3,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
@@ -90,11 +90,11 @@ function makeCrowdRenderer(){
 precision highp float;precision highp int;
 uniform vec2 u_resolution;uniform vec2 u_center;uniform vec2 u_direction;
 uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;uniform float u_rearBaseY;
-uniform uint u_seed;uniform float u_convergeAtFar;out float v_tone;
+uniform uint u_seed;uniform uint u_identitySalt;uniform float u_convergeAtFar;out float v_tone;
 uint hash(uint n){n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;return n;}
 float random01(uint n){return float(hash(n))/4294967295.0;}
 void main(){
- uint id=uint(gl_InstanceID)+u_seed;float u=random01(id*2u+1u),v=random01(id*2u+2u),phase=random01(id+17000u)*6.2831853;
+ uint id=uint(gl_InstanceID)+u_seed;float u=random01(id*2u+1u+u_identitySalt),v=random01(id*2u+2u+u_identitySalt),phase=random01(id+17000u+u_identitySalt)*6.2831853;
  float streamRate=u_directionSign>0.0?${CROWD_EXIT_RATE.toFixed(2)}:${CROWD_STREAM_RATE.toFixed(2)};
  float flow;
  if(u_ordered>0.5)flow=${CROWD_HANDOFF_PROGRESS.toFixed(2)}+(1.0-${CROWD_HANDOFF_PROGRESS.toFixed(2)})*max(0.0,u_orderBase+float(gl_InstanceID)*u_orderSpacing);
@@ -102,7 +102,7 @@ void main(){
  float pathFlow=clamp(flow,0.0,1.0);
  float edge=.5+.28*sin(pathFlow*12.56+1.2)+.12*sin(pathFlow*31.4+2.4);
  float bend=.5+.38*sin(pathFlow*8.8+3.2)+.12*cos(pathFlow*22.0+1.8);
- float lane=(id&1u)==0u?-1.0:1.0;
+ float lane=u_backgroundRoute>0.5?(u<0.5?-1.0:1.0):((id&1u)==0u?-1.0:1.0);
  float along=max(0.0,flow)*u_length;
  float laneScale=clamp(u_length/3.55,0.12,1.0),farSplit=mix(1.0,(1.0-pathFlow)*3.0,u_convergeAtFar),split=min(1.0,min(pathFlow*10.0,farSplit));
  float side=(lane*pathFlow*(1.2+edge*.35)+(v-.5)*pathFlow*.8+(bend-.5)*pathFlow*.35+sin(pathFlow*8.4+phase)*.06*pathFlow)*laneScale*split*${CROWD_PATH_WIDTH.toFixed(2)};
@@ -115,7 +115,7 @@ void main(){
  }else ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)});
  vec2 clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
- gl_Position=vec4(clip,0.0,1.0);float depthScale=mix(1.18-pathFlow*.52,.72,u_backgroundRoute);gl_PointSize=u_size*depthScale*(.9+random01(id*7u+3u)*.2);v_tone=.04+random01(id*13u+5u)*.13;
+ gl_Position=vec4(clip,0.0,1.0);float depthScale=mix(1.18-pathFlow*.52,.72,u_backgroundRoute);gl_PointSize=u_size*depthScale*(.9+random01(id*7u+3u+u_identitySalt)*.2);v_tone=.04+random01(id*13u+5u+u_identitySalt)*.13;
 }`;
  const fragment=`#version 300 es
 precision highp float;in float v_tone;out vec4 out_color;
@@ -135,7 +135,7 @@ void main(){
  const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);return null}
  gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
- const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute','u_rearBaseY'];
+ const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_identitySalt','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute','u_rearBaseY'];
  const uniforms=Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));
  return {gl,program,uniforms,version:2};
 }
@@ -144,14 +144,14 @@ function makeCrowdRendererWebGL1(){
  const debug=gl.getExtension('WEBGL_debug_renderer_info'),renderer=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'';if(/swiftshader|llvmpipe|softpipe/i.test(renderer))return null;
  const vertex=`precision highp float;
 attribute float a_index;uniform vec2 u_resolution;uniform vec2 u_center;uniform vec2 u_direction;
-uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;uniform float u_rearBaseY;uniform float u_seed;uniform float u_convergeAtFar;varying float v_tone;
+uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;uniform float u_rearBaseY;uniform float u_seed;uniform float u_identitySalt;uniform float u_convergeAtFar;varying float v_tone;
 float random01(float n){return fract(sin(n*12.9898+u_seed*78.233)*43758.5453);}
 void main(){
- float id=a_index+u_seed,u=random01(id*2.0+1.0),v=random01(id*2.0+2.0),phase=random01(id+17000.0)*6.2831853;
+ float id=a_index+u_seed,u=random01(id*2.0+1.0+u_identitySalt),v=random01(id*2.0+2.0+u_identitySalt),phase=random01(id+17000.0+u_identitySalt)*6.2831853;
  float streamRate=u_directionSign>0.0?${CROWD_EXIT_RATE.toFixed(2)}:${CROWD_STREAM_RATE.toFixed(2)},flow;
  if(u_ordered>0.5)flow=${CROWD_HANDOFF_PROGRESS.toFixed(2)}+(1.0-${CROWD_HANDOFF_PROGRESS.toFixed(2)})*max(0.0,u_orderBase+a_index*u_orderSpacing);
  else{flow=fract(u+u_directionSign*u_time*streamRate);if(u_directionSign<0.0)flow=mix(${CROWD_HANDOFF_PROGRESS.toFixed(2)},1.0,flow);}
- float pathFlow=clamp(flow,0.0,1.0),edge=.5+.28*sin(pathFlow*12.56+1.2)+.12*sin(pathFlow*31.4+2.4),bend=.5+.38*sin(pathFlow*8.8+3.2)+.12*cos(pathFlow*22.0+1.8),lane=mod(id,2.0)<1.0?-1.0:1.0;
+ float pathFlow=clamp(flow,0.0,1.0),edge=.5+.28*sin(pathFlow*12.56+1.2)+.12*sin(pathFlow*31.4+2.4),bend=.5+.38*sin(pathFlow*8.8+3.2)+.12*cos(pathFlow*22.0+1.8),lane=u_backgroundRoute>0.5?(u<.5?-1.0:1.0):(mod(id,2.0)<1.0?-1.0:1.0);
  float along=max(0.0,flow)*u_length,laneScale=clamp(u_length/3.55,.12,1.0),farSplit=mix(1.0,(1.0-pathFlow)*3.0,u_convergeAtFar),split=min(1.0,min(pathFlow*10.0,farSplit));
  float side=(lane*pathFlow*(1.2+edge*.35)+(v-.5)*pathFlow*.8+(bend-.5)*pathFlow*.35+sin(pathFlow*8.4+phase)*.06*pathFlow)*laneScale*split*${CROWD_PATH_WIDTH.toFixed(2)};
  vec2 ground;
@@ -159,7 +159,7 @@ void main(){
  else if(u_backgroundRoute>0.5){float rearY=u_rearBaseY-.12*sin(pathFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(pathFlow*6.2831853+phase)*.018;ground=vec2((pathFlow-.5)*u_length,rearY);}
  else ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)}),clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
- gl_Position=vec4(clip,0.0,1.0);float depthScale=mix(1.18-pathFlow*.52,.72,u_backgroundRoute);gl_PointSize=u_size*depthScale*(.9+random01(id*7.0+3.0)*.2);v_tone=.04+random01(id*13.0+5.0)*.13;
+ gl_Position=vec4(clip,0.0,1.0);float depthScale=mix(1.18-pathFlow*.52,.72,u_backgroundRoute);gl_PointSize=u_size*depthScale*(.9+random01(id*7.0+3.0+u_identitySalt)*.2);v_tone=.04+random01(id*13.0+5.0+u_identitySalt)*.13;
 }`;
  const fragment=`precision mediump float;varying float v_tone;
 float lineDistance(vec2 p,vec2 a,vec2 b){vec2 v=b-a;float t=clamp(dot(p-a,v)/dot(v,v),0.0,1.0);return length(p-a-t*v);}
@@ -169,7 +169,7 @@ void main(){vec2 p=vec2(gl_PointCoord.x,1.0-gl_PointCoord.y);bool head=dot((p-ve
  const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);return null}
  const indices=new Float32Array(CROWD_LIMIT_MAX);for(let i=0;i<indices.length;i++)indices[i]=i;const indexBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ARRAY_BUFFER,indices,gl.STATIC_DRAW);
  const indexAttribute=gl.getAttribLocation(program,'a_index');gl.enableVertexAttribArray(indexAttribute);gl.vertexAttribPointer(indexAttribute,1,gl.FLOAT,false,0,0);gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
- const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute','u_rearBaseY'];
+ const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_identitySalt','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute','u_rearBaseY'];
  const uniforms=Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));return {gl,program,uniforms,version:1,indexBuffer,indexAttribute};
 }
 crowdRenderer=makeCrowdRenderer()||makeCrowdRendererWebGL1();
@@ -861,7 +861,7 @@ function drawDeliveryLoad(x,y,scale=1,rotation=0){
 // transfer into live visitors, preserving their animated position and pace.
 function crowdNoise(n){n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);return ((n^(n>>>16))>>>0)/4294967296}
 const distantCrowd=Array.from({length:20000},(_,i)=>({u:crowdNoise(i*2+1),v:crowdNoise(i*2+2),phase:crowdNoise(i+17000)*6.28}));
-function crowdPerson(id){return {u:crowdNoise(id*2+1),v:crowdNoise(id*2+2),phase:crowdNoise(id+17000)*6.28}}
+function crowdPerson(id,identitySalt=0){return {u:crowdNoise(id*2+1+identitySalt),v:crowdNoise(id*2+2+identitySalt),phase:crowdNoise(id+17000+identitySalt)*6.28}}
 function crowdSpecies(id){let roll=crowdNoise(id+37000);return roll<.045?['cat','fox','wolf'][Math.min(2,Math.floor(roll/.015))]:''}
 function crowdGiant(id){return S.meta.branch>=2&&crowdNoise(id+47000)<.008*(perk('giantInvitation')?3:1)*(contract('giantRegulars')?2:1)}
 function crowdMainSpawnRate(){return (3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1)}
@@ -872,8 +872,8 @@ function crowdMainSpacing(){
  // Beyond the crowd's natural floor, the ordered queue keeps stretching offscreen.
  return Math.max(.00025/groupSize,CROWD_STREAM_RATE/(crowdMainSpawnRate()*groupSize*compression));
 }
-function crowdFlowRaw(id,outward=false,at=time,ordered=false,spacing=crowdMainSpacing(),offset=crowdQueueOffset){if(ordered&&!outward)return Math.max(0,spacing*crowdMainGroupSize()*(1-spawnCredit)+(id-offset)*spacing);let value=crowdNoise(id*2+1)+(outward?1:-1)*at*(outward?CROWD_EXIT_RATE:CROWD_STREAM_RATE);return value-Math.floor(value)}
-function crowdFlowProgress(id,outward=false,at=time,ordered=false,spacing=crowdMainSpacing(),offset=crowdQueueOffset){let flow=crowdFlowRaw(id,outward,at,ordered,spacing,offset);return outward?flow:CROWD_HANDOFF_PROGRESS+(1-CROWD_HANDOFF_PROGRESS)*flow}
+function crowdFlowRaw(id,outward=false,at=time,ordered=false,spacing=crowdMainSpacing(),offset=crowdQueueOffset,identitySalt=0){if(ordered&&!outward)return Math.max(0,spacing*crowdMainGroupSize()*(1-spawnCredit)+(id-offset)*spacing);let value=crowdNoise(id*2+1+identitySalt)+(outward?1:-1)*at*(outward?CROWD_EXIT_RATE:CROWD_STREAM_RATE);return value-Math.floor(value)}
+function crowdFlowProgress(id,outward=false,at=time,ordered=false,spacing=crowdMainSpacing(),offset=crowdQueueOffset,identitySalt=0){let flow=crowdFlowRaw(id,outward,at,ordered,spacing,offset,identitySalt);return outward?flow:CROWD_HANDOFF_PROGRESS+(1-CROWD_HANDOFF_PROGRESS)*flow}
 const crowdSprites=Array.from({length:4},(_,frame)=>{
  let sprite=document.createElement('canvas');sprite.width=24;sprite.height=32;let c=sprite.getContext('2d'),step=[-2,-.7,.7,2][frame];
  c.fillStyle='#d8d8d8';c.beginPath();c.ellipse(13,28,7.5,2,0,0,Math.PI*2);c.fill();c.lineCap='round';c.strokeStyle='#111';c.lineWidth=2.2;
@@ -939,8 +939,9 @@ function aggregateExitPopulation(){
  return Math.max(0,active-physical);
 }
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false){
+ const identitySalt=backgroundRoute?CROWD_REAR_IDENTITY_SALT:0;
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
-  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset),lane=(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id,identitySalt),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset,identitySalt),lane=backgroundRoute?(p.u<.5?-1:1):(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,crowdWalkerScale(flow,count)*(backgroundRoute ? 0.72 : 1),0,time*7+p.phase);
  }
 }
@@ -948,8 +949,9 @@ function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0,length=
  let visiblePopulation=Math.min(population,settings.crowdLimit),count=Math.min(distantCrowd.length,Math.floor(Math.max(0,visiblePopulation)));if(!count)return;
  if(count<=240){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset,exitRoute);return}
  crowdPointCount+=count;
+ const identitySalt=backgroundRoute?CROWD_REAR_IDENTITY_SALT:0;
  for(let i=0;i<count;i++){
-  let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset),lane=(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id,identitySalt),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset,identitySalt),lane=backgroundRoute?(p.u<.5?-1:1):(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-32&&py<innerHeight+32){let size=(.88+p.phase/6.28*.24)*(backgroundRoute?0.72:1-Math.max(0,Math.min(1,flow))*.38);drawCrowdSprite(px,py,size,p.phase)}
  }
 }
@@ -957,9 +959,9 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length
  let count=Math.min(settings.crowdLimit,Math.floor(Math.max(0,population)));if(!count)return;
  crowdPointCount+=count;
  if(count<=240){drawSmallCrowdFlow(x,y,r,direction,count,outward,seed,length,convergeAtFar,ordered,backgroundRoute,orderedOffset,exitRoute);return}
- let renderer=crowdRenderer,{gl,program,uniforms:u}=renderer;gl.useProgram(program);
+ let renderer=crowdRenderer,{gl,program,uniforms:u}=renderer,identitySalt=backgroundRoute?CROWD_REAR_IDENTITY_SALT:0;gl.useProgram(program);
  gl.uniform2f(u.u_resolution,innerWidth,innerHeight);gl.uniform2f(u.u_center,x,y);gl.uniform2f(u.u_direction,direction.x,direction.y);
- gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_length,length);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*17.5);if(renderer.version===1){gl.uniform1f(u.u_seed,seed);gl.bindBuffer(gl.ARRAY_BUFFER,renderer.indexBuffer);gl.enableVertexAttribArray(renderer.indexAttribute);gl.vertexAttribPointer(renderer.indexAttribute,1,gl.FLOAT,false,0,0)}else gl.uniform1ui(u.u_seed,seed);
+ gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_length,length);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*17.5);if(renderer.version===1){gl.uniform1f(u.u_seed,seed);gl.uniform1f(u.u_identitySalt,identitySalt);gl.bindBuffer(gl.ARRAY_BUFFER,renderer.indexBuffer);gl.enableVertexAttribArray(renderer.indexAttribute);gl.vertexAttribPointer(renderer.indexAttribute,1,gl.FLOAT,false,0,0)}else{gl.uniform1ui(u.u_seed,seed);gl.uniform1ui(u.u_identitySalt,identitySalt)}
  gl.uniform1f(u.u_convergeAtFar,convergeAtFar?1:0);
  let orderSpacing=crowdMainSpacing();gl.uniform1f(u.u_ordered,ordered?1:0);gl.uniform1f(u.u_orderSpacing,orderSpacing);gl.uniform1f(u.u_orderBase,orderSpacing*crowdMainGroupSize()*(1-spawnCredit)+(seed-orderedOffset)*orderSpacing);
  gl.uniform1f(u.u_backgroundRoute,backgroundRoute?1:0);gl.uniform1f(u.u_exitRoute,exitRoute?1:0);gl.uniform1f(u.u_rearBaseY,crowdRearBaseY());
