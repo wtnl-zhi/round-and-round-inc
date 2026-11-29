@@ -4,10 +4,11 @@ const canvas = $('#scene'), ctx = canvas.getContext('2d');
 const crowdCanvas=$('#crowdScene');let crowdRenderer=null,crowdPointCount=0;
 const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const GROUND_Y_SCALE=1;
+const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const crowdLimits=[60,120,180,300,480,800,1200,1500,2000,5000,10000,20000,100000,200000,500000,1000000];
 const PHYSICAL_CROWD_CAP=10000;
-const settingDefaults={theme:'light',brightness:100,zoom:1,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
+const settingDefaults={theme:'light',brightness:100,zoom:1.4,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 try{
  const saved=JSON.parse(localStorage.getItem(SETTINGS_KEY));
@@ -144,7 +145,7 @@ S.meta.totalUpgrades=Number.isFinite(S.meta.totalUpgrades)?S.meta.totalUpgrades:
 S.meta.totalPlaySeconds=Number.isFinite(S.meta.totalPlaySeconds)?S.meta.totalPlaySeconds:S.runSeconds;
 S.meta.totalEarned=Number.isFinite(S.meta.totalEarned)?S.meta.totalEarned:0;
 
-let speed=0, angle=0, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, controllerHold=false,gamepadButtons=Object.create(null),gamepadRepeat=0,paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
+let speed=0, angle=INITIAL_DOOR_ANGLE, manualPending=0, queue=12, last=performance.now(), ui=0, drag=null, pointerPos=null, sinceDragMove=0, space=false, controllerHold=false,gamepadButtons=Object.create(null),gamepadRepeat=0,paused=false, manualCranking=false, bulkRepeat=false, bulkDelay=0, bulkInterval=0, toolbarLayoutKey='';
 let crowdOverloadSeconds=0,crowdWarningCooldown=0;
 let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[], arrivalSources=[], people=[], flyingSuitcases=[],deliveryLoads=[],spawnCredit=0, time=0, transportClock=0,subwayClock=0,subwayEntrance=0,groundShake=0,finaleCamera=null;
 let prizeAnimation=S.prizePending&&typeof S.prizePending==='object'?{...S.prizePending,resultAngle:angle}:null;
@@ -487,7 +488,7 @@ function renderWorkshop(){
 function resetRun(meta){
  let legacy=S.rebirth;S={...defaults,rebirth:legacy,meta,runSeconds:0,upgradesBought:0,flungTotal:0,bestCombo:0};
  S.money=(perk('opening')?Math.floor(50*Math.pow(50,(perk('opening')-1)/2)):0)+contract('opening')*100;S.group=contract('group');S.flywheel=perk('flywheel');S.gear=perk('gearbox')?3:0;S.auto=perk('spareMotor')?1:0;let regularStart=perk('regulars')||contract('regulars');S.promotion=regularStart?2:0;if(regularStart)S.bus=S.train=S.plane=2;
- queue=12;speed=0;angle=0;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.prizePending=null;prizeAnimation=null;$('#prizeOverlay')?.classList.remove('open','spinning','result');S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;S.meta.autoOnlySeconds=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
+ queue=12;speed=0;angle=INITIAL_DOOR_ANGLE;manualPending=0;drag=null;pointerPos=null;sinceDragMove=0;vehicles=[];arrivalSources=[];people=[];flyingSuitcases=[];deliveryLoads=[];spawnCredit=0;particles=[];transportClock=0;subwayClock=0;subwayEntrance=0;S.prizeTickets=0;S.prizeClock=0;S.prizePending=null;prizeAnimation=null;$('#prizeOverlay')?.classList.remove('open','spinning','result');S.deliveryClock=0;S.deliveryFast=0;S.gearDiscount=0;S.research=0;S.meta.autoOnlySeconds=0;lastTotal=0;rate=0;fling=0;flingTimer=0;specialQueue=[];eventClock=0;eventIndex=0;rushTime=0;festivalTime=0;expansionTime=0;repairTime=0;balloons=[];balloonClock=0;groundShake=0;
 }
 $('#reopen').onclick=()=>{let reward=rewardEnergy();if(reward<1)return;if(!confirm('重新开业会重置本轮收入、人数和普通升级。继续吗？'))return;let meta=S.meta;meta.energy+=reward;meta.reopens++;unlockAchievement('reopen',true);if(meta.fastRunPending>=1)unlockAchievement('threeMinuteShop',true);if(meta.fastRunPending>=2)unlockAchievement('oneMinuteShop',true);meta.fastRunPending=0;checkGameAchievements(true);resetRun(meta);save();renderUI();renderWorkshop()};
 $('#closeWorkshop').onclick=()=>{paused=false;last=performance.now();$('#workshopModal').classList.remove('open')};
@@ -835,7 +836,7 @@ function drawSeasideTide(width,height){
 }
 
 function draw(){
- let {w,h,x,y,r}=geo(), stage=buildingStage(),detail=buildingStages.indexOf(stage),slope=.45;
+ let {w,h,x,y,r}=geo(), stage=buildingStage(),detail=buildingStages.indexOf(stage),slope=WALKWAY_SLOPE;
  ctx.clearRect(0,0,w,h);
  let jolt=groundShake*3;ctx.save();ctx.translate(Math.sin(time*93)*jolt,Math.cos(time*81)*jolt*.35);
  // Each branch has its own quiet monochrome environment.
