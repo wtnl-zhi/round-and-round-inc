@@ -257,7 +257,7 @@ function renderUI(){
  $('#prizeDraw').onclick=drawPrize;
  if($('#researchRow'))$('#researchRow').hidden=!perk('flowLab');
  const incomingCount=Math.max(0,queue)+arrivalSources.reduce((sum,source)=>sum+Math.max(0,source.remaining||0),0)+specialQueue.length+vehicles.reduce((sum,vehicle)=>sum+(vehicle.unloaded?0:Math.max(0,vehicle.passengers||0)),0)+people.reduce((sum,person)=>sum+(person.state==='approach'?person.weight||1:0),0);
- visitorStatus.textContent=incomingCount>0?'客流较少':'需要访客';visitorStatus.hidden=incomingCount>=20||!S.meta.controlHintSeen;
+ visitorStatus.textContent=incomingCount>0?'客流较少':'需要访客';visitorStatus.hidden=incomingCount>=20;
  let status=$('#eventStatus');status.textContent=active.join(' · ');status.style.display=active.length?'block':'none';$('#tip').style.display='none';
  $('#combo').style.display=flingTimer>0?'block':'none'; $('#combo').innerHTML='甩飞 × '+fmt(fling)+' <small>+'+Math.round(comboBonus()*100)+'%</small>';
 }
@@ -921,7 +921,8 @@ function draw(){
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
  let crankActive=drag!==null||space||controllerHold||manualPending>0;
  if(crankActive||!S.meta.controlHintSeen){
-  ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x,y,r*1.16,r*1.16*GROUND_Y_SCALE,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+  ctx.save();ctx.strokeStyle='#222';ctx.lineWidth=Math.max(1.4,r*.004);
+  for(let i=0;i<18;i++){let center=i*Math.PI/9;ctx.beginPath();ctx.ellipse(x,y,r*1.27,r*1.27*GROUND_Y_SCALE,0,center-.055,center+.055);ctx.stroke()}
   if(crankActive){let px=pointerPos?.x??(x+Math.cos(angle)*r*.8),py=pointerPos?.y??(y+Math.sin(angle)*r*.8*GROUND_Y_SCALE),mouseDrawing=drag!==null&&sinceDragMove<=.2,crankAngle=mouseDrawing?drag:angle;
    ctx.save();ctx.translate(px,py);ctx.rotate(crankAngle);ctx.beginPath();ctx.ellipse(0,0,11,6,0,0,Math.PI*2);ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.stroke();line(-4,0,4,0,1.2,'#111');line(0,-3,0,3,1.2,'#111');ellipse(0,0,2.5,2.5,'#fff','#111',1.2);ctx.restore()}
   ctx.restore();
