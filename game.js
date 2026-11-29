@@ -8,7 +8,7 @@ const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=10000,CROWD_HANDOFF_QUEUE_SIZE=12;
-const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_REAR_AMBIENT_COUNT=90,CROWD_REAR_AMBIENT_SEED=110000,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
+const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_REAR_AMBIENT_BASE=90,CROWD_REAR_AMBIENT_SHARE=.2,CROWD_REAR_AMBIENT_SEED=110000,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.95,projectionVersion:3,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
@@ -864,6 +864,10 @@ function crowdRearBaseY(){
  let {y,r}=geo(),screenMargin=35,maxPathVariation=.12+.12+.025+.018,depth=r*GROUND_Y_SCALE;
  return -Math.min(1.24,Math.max(0,(y-screenMargin)/Math.max(.001,depth)-maxPathVariation));
 }
+function crowdRearAmbientPopulation(){
+ let progress=Math.sqrt(Math.max(0,Math.min(1,(S.total||0)/HUMANITY))),limit=Math.max(0,Math.floor(settings.crowdLimit||0));
+ return Math.min(limit,Math.max(CROWD_REAR_AMBIENT_BASE,Math.floor(limit*CROWD_REAR_AMBIENT_SHARE*progress)));
+}
 function crowdRearPathPoint(progress,lane,phase,spread=.5,length=CROWD_REAR_PATH_LENGTH){
  let flow=Math.max(0,Math.min(1,progress)),rearY=crowdRearBaseY()-.12*Math.sin(flow*Math.PI)+(spread-.5)*.24+lane*.025+Math.sin(flow*Math.PI*2+phase)*.018;
  return {x:(flow-.5)*length,y:rearY};
@@ -931,9 +935,9 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length
 function drawWaitingCrowd(x,y,r){
  crowdPointCount=0;foregroundQueueCount=0;foregroundQueueOffset=crowdQueueOffset;
  let seaside=S.meta.site==='seaside',airport=S.meta.site==='airport',sources=arrivalSources.filter(source=>source&&source.remaining>0&&Number.isFinite(source.x)&&Number.isFinite(source.y)),sourceWaiting=sources.reduce((total,source)=>total+source.remaining,0),walkInQueue=Math.max(0,queue-sourceWaiting),left=airport?walkInQueue*.25:seaside?walkInQueue*.5:walkInQueue,right=airport?walkInQueue*.25:seaside?walkInQueue*.5:0,helicopter=airport?walkInQueue*.5:0;
- // Ambient city traffic is a fixed, independent rear stream. It neither joins
- // the entrance queue nor changes when the wheel admits more visitors.
- if(S.meta.site==='main')left=CROWD_REAR_AMBIENT_COUNT;
+ // Rear city traffic has its own route and walkers. Its visible density grows
+ // with run progress, but those pedestrians never join the entrance queue.
+ if(S.meta.site==='main')left=crowdRearAmbientPopulation();
  let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
  if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
  const flows=[],addFlow=(target,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx:x+target.x*r,cy:y+target.y*r*GROUND_Y_SCALE,cr:r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset,exitRoute})};
