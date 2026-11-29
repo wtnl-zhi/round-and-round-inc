@@ -900,8 +900,13 @@ function crowdSpecies(id){let roll=crowdNoise(id+37000);return roll<.045?['cat',
 function crowdGiant(id){return S.meta.branch>=2&&crowdNoise(id+47000)<.008*(perk('giantInvitation')?3:1)*(contract('giantRegulars')?2:1)}
 function crowdMainSpawnRate(){return (3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1)}
 function crowdMainGroupSize(){return Math.pow(2,Math.min(S.group,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3)))}
+function crowdMainQueueCompression(){
+ let pressure=Math.max(0,queue/1000),backlogRamp=Math.max(0,Math.min(1,(pressure-1)/49));
+ return Math.pow(1+pressure,1+.5*backlogRamp);
+}
+function crowdMainQueueApproachSpeed(length=CROWD_MAIN_PATH_LENGTH,compression=crowdMainQueueCompression()){return CROWD_STREAM_RATE*(1-CROWD_HANDOFF_PROGRESS)*length/compression}
 function crowdMainSpacing(){
- let pressure=Math.max(0,queue/1000),backlogRamp=Math.max(0,Math.min(1,(pressure-1)/49)),compression=Math.pow(1+pressure,1+.5*backlogRamp),groupSize=crowdMainGroupSize();
+ let compression=crowdMainQueueCompression(),groupSize=crowdMainGroupSize();
  // Let a large visible backlog pack into the approach like the store footage.
  // Beyond the crowd's natural floor, the ordered queue keeps stretching offscreen.
  return Math.max(.00025/groupSize,CROWD_STREAM_RATE/(crowdMainSpawnRate()*groupSize*compression));
@@ -1282,20 +1287,21 @@ function spawnVisitor(){
  if(helicopter)source={type:'helicopter',remaining:group,x:entry.x*2.2,y:entry.y*2.2,ephemeral:true};
  let handoffId=!source&&S.meta.site==='main'&&entrySide===0?crowdQueueOffset:null;
  let mainHandoff=Number.isInteger(handoffId);
+ let handoffSpacing=mainHandoff?crowdMainSpacing():0,handoffCompression=mainHandoff?crowdMainQueueCompression():1;
  let giantChance=.008*(perk('giantInvitation')?3:1)*(contract('giantRegulars')?2:1);
  if(!special&&!source&&(mainHandoff?crowdGiant(handoffId):S.meta.branch>=2&&Math.random()<giantChance))special={type:'giant',remaining:0};
  let species=!special&&!source?(mainHandoff?crowdSpecies(handoffId):Math.random()<.045?['cat','fox','wolf'][Math.floor(Math.random()*3)]:''):'';
  let weight=special?(special.type==='idol'&&perk('vipInvitations')?3:1):Math.min(Math.floor(queue),Math.max(group,Math.ceil(queue/80)),group,source?source.remaining:Infinity);
  queue-=weight;if(source&&!source.ephemeral){source.remaining-=weight;if(source.remaining<=0)arrivalSources.shift()}
  let flowId=crowdSpawnSerial++,crowdId=mainHandoff?handoffId:flowId,crowdMember=crowdPerson(crowdId),flowLane=(crowdId&1)?1:-1,flowSpread=mainHandoff?crowdMember.v:crowdNoise(flowId*2+991),phase=mainHandoff?crowdMember.phase:Math.random()*6.28;
- let entryTarget={x:entry.x*.88,y:entry.y*.88},pathDirection=entry,pathLength=mainHandoff?CROWD_MAIN_PATH_LENGTH:3.55,pathProgress=mainHandoff?crowdFlowProgress(handoffId,false,time,true,crowdMainSpacing(),handoffId):.14+crowdNoise(flowId*2+1771)*.34,pathConvergeAtFar=false;
+ let entryTarget={x:entry.x*.88,y:entry.y*.88},pathDirection=entry,pathLength=mainHandoff?CROWD_MAIN_PATH_LENGTH:3.55,pathProgress=mainHandoff?crowdFlowProgress(handoffId,false,time,true,handoffSpacing,handoffId):.14+crowdNoise(flowId*2+1771)*.34,pathConvergeAtFar=false;
  if(source&&Number.isFinite(source.x)&&Number.isFinite(source.y)){
   let dx=source.x-entryTarget.x,dy=source.y-entryTarget.y,d=Math.hypot(dx,dy);
   if(d>.04){pathDirection={x:dx/d,y:dy/d};pathLength=d;pathProgress=1;pathConvergeAtFar=true}
  }
  let pathPoint=mainHandoff?crowdMainQueuePoint(pathProgress,flowLane,phase,flowSpread,pathLength):crowdVisitorPoint(entry,pathDirection,pathProgress,flowLane,phase,flowSpread,pathLength,pathConvergeAtFar),x=pathPoint.x,y=pathPoint.y;
  let airport=S.meta.site==='airport';
- people.push({state:'approach',x,y,weight,lane:flowLane,flowLane,flowSpread,pathDirection,pathLength,pathProgress,pathConvergeAtFar,entrySide,source:special?.type==='vip'?'vip':source?.type||'walk',phase,turn:0,collisions:0,special:special?.type||'',species,remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .052 : PERSON_RADIUS+(guestGroupMemberCount(weight)-1)*.006,stepClock:0,jump:0,deadline:airport?45:0,suitcase:airport,heliTime:helicopter?1.1:0,...(mainHandoff?{crowdHandoffId:handoffId,approachSpeed:CROWD_STREAM_RATE*(1-CROWD_HANDOFF_PROGRESS)*pathLength}:{})});
+ people.push({state:'approach',x,y,weight,lane:flowLane,flowLane,flowSpread,pathDirection,pathLength,pathProgress,pathConvergeAtFar,entrySide,source:special?.type==='vip'?'vip':source?.type||'walk',phase,turn:0,collisions:0,special:special?.type||'',species,remaining:special?.remaining||0,bodyRadius:special?.type==='giant' ? .052 : PERSON_RADIUS+(guestGroupMemberCount(weight)-1)*.006,stepClock:0,jump:0,deadline:airport?45:0,suitcase:airport,heliTime:helicopter?1.1:0,...(mainHandoff?{crowdHandoffId:handoffId,approachSpeed:crowdMainQueueApproachSpeed(pathLength,handoffCompression)}:{})});
  if(Number.isInteger(handoffId))crowdQueueOffset+=weight;
  if(source?.type==='subway')unlockAchievement('subwayStation',true);
  return true;
@@ -1382,7 +1388,7 @@ function simulateCrowd(dt,startAngle,omega){
     }
    }
    if(p.state==='approach'){
-    let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),motionDt=sub+(step===0?catchup:0),move=(p.special==='giant' ? .72 : Number.isFinite(p.approachSpeed)?p.approachSpeed:1.5)*motionDt*(S.gulpTime>0?2:1);
+    let entry=guestEntry(p),lane=(p.lane||0)*.5,tx=entry.x*.88+entry.y*lane,ty=entry.y*.88-entry.x*lane,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy),motionDt=sub+(step===0?catchup:0),queueLinked=Number.isInteger(p.crowdHandoffId),pace=queueLinked?crowdMainQueueApproachSpeed(p.pathLength||CROWD_MAIN_PATH_LENGTH):(p.special==='giant' ? .72 : Number.isFinite(p.approachSpeed)?p.approachSpeed:1.5)*(S.gulpTime>0?2:1),move=pace*motionDt;
     let ox=p.x,oy=p.y,entering;
     if(Number.isFinite(p.pathProgress)){
      let pathLength=Math.max(.001,p.pathLength||3.55);p.pathProgress=Math.max(0,p.pathProgress-move/pathLength);
