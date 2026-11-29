@@ -1360,10 +1360,14 @@ function simulateCrowd(dt,startAngle,omega){
 // A spatial grid keeps crowd-body separation local instead of comparing every
 // visitor to every other visitor. Door collisions remain the authority for
 // whether an inside visitor can cross a blade or the outer wall.
-const visitorContactGrid=new Map(),visitorContactBuckets=[];let visitorContactBucketsUsed=0;
+const VISITOR_CONTACT_GRID_SIZE=512,VISITOR_CONTACT_GRID_OFFSET=256,VISITOR_CONTACT_GRID_CELLS=VISITOR_CONTACT_GRID_SIZE*VISITOR_CONTACT_GRID_SIZE;
+const visitorContactHead=new Int32Array(VISITOR_CONTACT_GRID_CELLS),visitorContactTail=new Int32Array(VISITOR_CONTACT_GRID_CELLS),visitorContactStamp=new Uint32Array(VISITOR_CONTACT_GRID_CELLS);
+let visitorContactNext=new Int32Array(0),visitorContactFrame=0;
 function resolveVisitorContacts(finalAngle){
- const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=Math.max(PERSON_RADIUS*2.2,maxRadius+PERSON_RADIUS),grid=visitorContactGrid,cellKey=(gx,gy)=>(gx+32768)*65536+(gy+32768);
- grid.clear();for(let i=0;i<visitorContactBucketsUsed;i++)visitorContactBuckets[i].length=0;let bucketsUsed=0;
+ const {x:cameraX,y:cameraY,r:cameraRadius}=geo(),maxRadius=people.reduce((max,p)=>Math.max(max,p.bodyRadius||PERSON_RADIUS),PERSON_RADIUS),cell=Math.max(PERSON_RADIUS*2,maxRadius+PERSON_RADIUS);
+ if(visitorContactNext.length<people.length)visitorContactNext=new Int32Array(Math.max(people.length,PHYSICAL_CROWD_CAP,visitorContactNext.length*2));
+ let stamp=visitorContactFrame+1;if(stamp>0xffffffff){visitorContactStamp.fill(0);stamp=1}visitorContactFrame=stamp;
+ const cellCoord=value=>Math.max(0,Math.min(VISITOR_CONTACT_GRID_SIZE-1,Math.floor(value/cell)+VISITOR_CONTACT_GRID_OFFSET)),cellKey=(gx,gy)=>gx*VISITOR_CONTACT_GRID_SIZE+gy;
  for(let p of people)if(p.state==='inside'){p.contactPrevX=p.x;p.contactPrevY=p.y}
  for(let i=0;i<people.length;i++){
   let p=people[i];if(p.state!=='inside'&&p.state!=='approach')continue;
@@ -1373,10 +1377,11 @@ function resolveVisitorContacts(finalAngle){
    let screenX=cameraX+p.x*cameraRadius,screenY=cameraY+p.y*cameraRadius*GROUND_Y_SCALE;
    if(screenX < -48 || screenX > innerWidth+48 || screenY < -48 || screenY > innerHeight+48)continue;
   }
-  let rp=p.bodyRadius||PERSON_RADIUS,pFixed=Number.isInteger(p.doorBlade),gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell),reach=Math.max(1,Math.ceil((rp+maxRadius)/cell));
+  let rp=p.bodyRadius||PERSON_RADIUS,pFixed=Number.isInteger(p.doorBlade),gx=cellCoord(p.x),gy=cellCoord(p.y),reach=Math.max(1,Math.ceil((rp+maxRadius)/cell));
   for(let dx=-reach;dx<=reach;dx++)for(let dy=-reach;dy<=reach;dy++){
-   let bucket=grid.get(cellKey(gx+dx,gy+dy));if(!bucket)continue;
-   for(let q of bucket){
+   let qx=gx+dx,qy=gy+dy;if(qx<0||qx>=VISITOR_CONTACT_GRID_SIZE||qy<0||qy>=VISITOR_CONTACT_GRID_SIZE)continue;
+   let key=cellKey(qx,qy);if(visitorContactStamp[key]!==stamp)continue;
+   for(let qIndex=visitorContactHead[key];qIndex!==-1;qIndex=visitorContactNext[qIndex]){let q=people[qIndex];
     if(pFixed&&Number.isInteger(q.doorBlade))continue;
     let rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d2=x*x+y*y,min=rp+rq;
     if(d2>=min*min)continue;
@@ -1388,9 +1393,9 @@ function resolveVisitorContacts(finalAngle){
     else{let massP=rp*rp,massQ=rq*rq,moveP=penetration*massQ/(massP+massQ),moveQ=penetration*massP/(massP+massQ);p.x+=x*moveP;p.y+=y*moveP;q.x-=x*moveQ;q.y-=y*moveQ}
    }
   }
-  let key=cellKey(gx,gy),bucket=grid.get(key);if(bucket)bucket.push(p);else{bucket=visitorContactBuckets[bucketsUsed++];if(!bucket){bucket=[];visitorContactBuckets.push(bucket)}grid.set(key,bucket);bucket.push(p)}
+  let key=cellKey(gx,gy);if(visitorContactStamp[key]!==stamp){visitorContactStamp[key]=stamp;visitorContactHead[key]=-1;visitorContactTail[key]=-1}
+  visitorContactNext[i]=-1;if(visitorContactHead[key]===-1)visitorContactHead[key]=i;else visitorContactNext[visitorContactTail[key]]=i;visitorContactTail[key]=i;
  }
- visitorContactBucketsUsed=bucketsUsed;
  const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
  const blades=Array.from({length:count},(_,i)=>{let a=finalAngle+i*Math.PI*2/count;return {c:Math.cos(a),s:Math.sin(a)}});
  for(let p of people){
