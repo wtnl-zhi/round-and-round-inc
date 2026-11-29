@@ -1371,16 +1371,16 @@ function resolveVisitorContacts(finalAngle){
    let screenX=cameraX+p.x*cameraRadius,screenY=cameraY+p.y*cameraRadius*GROUND_Y_SCALE;
    if(screenX < -48 || screenX > innerWidth+48 || screenY < -48 || screenY > innerHeight+48)continue;
   }
-  let rp=p.bodyRadius||PERSON_RADIUS,gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell),reach=Math.max(1,Math.ceil((rp+maxRadius)/cell));
+  let rp=p.bodyRadius||PERSON_RADIUS,pFixed=Number.isInteger(p.doorBlade),gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell),reach=Math.max(1,Math.ceil((rp+maxRadius)/cell));
   for(let dx=-reach;dx<=reach;dx++)for(let dy=-reach;dy<=reach;dy++){
    let bucket=grid.get(cellKey(gx+dx,gy+dy));if(!bucket)continue;
    for(let q of bucket){
+    if(pFixed&&Number.isInteger(q.doorBlade))continue;
     let rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d2=x*x+y*y,min=rp+rq;
     if(d2>=min*min)continue;
     let d=Math.sqrt(d2);
     if(d<1e-6){let a=(i*2.399963)%6.283185;x=Math.cos(a);y=Math.sin(a);d=0}else{x/=d;y/=d}
-    let penetration=min-d,pFixed=Number.isInteger(p.doorBlade),qFixed=Number.isInteger(q.doorBlade);
-    if(pFixed&&qFixed)continue;
+    let penetration=min-d,qFixed=Number.isInteger(q.doorBlade);
     if(pFixed){q.x-=x*penetration;q.y-=y*penetration}
     else if(qFixed){p.x+=x*penetration;p.y+=y*penetration}
     else{let massP=rp*rp,massQ=rq*rq,moveP=penetration*massQ/(massP+massQ),moveQ=penetration*massP/(massP+massQ);p.x+=x*moveP;p.y+=y*moveP;q.x-=x*moveQ;q.y-=y*moveQ}
