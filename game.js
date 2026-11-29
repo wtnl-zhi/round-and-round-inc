@@ -565,7 +565,7 @@ function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false,species=''){
  if(suitcase)drawSuitcase(8,-3,.7,Math.sin(walk)*.08);
  ctx.restore();
 }
-function guestScale(p,r,multiplier=1){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?2.2:riding?1.3:1,depth=1+Math.max(-.12,Math.min(.12,(p.y||0)*.12));return 1.4*settings.zoom*size*depth*multiplier}
+function guestScale(p,r,multiplier=1){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?1.7:riding?1.25:1,depth=1+Math.max(-.12,Math.min(.12,(p.y||0)*.12));return 2.8*settings.zoom*size*depth*multiplier}
 function approachGuestScale(p,r){let progress=Math.max(0,Math.min(1,Number(p.pathProgress)||0)),streamScale=Number.isFinite(p.approachSpeed)? .42+.58*(1-progress):1;return guestScale(p,r)*streamScale}
 function guestGroupMemberCount(weight){return Math.min(5,Math.max(1,Math.ceil(Math.log2(Math.max(1,Number(weight)||1)+1))))}
 // These companion silhouettes move with one representative body; its larger
@@ -875,9 +875,12 @@ function advanceExitingVisitor(p,dt){
  let point=crowdExitPoint(p.exitProgress,p.exitLane||Math.sign(p.flowLane||p.lane)||1,p.phase||0,p.exitSpread??p.flowSpread??.5);
  p.x=point.x;p.y=point.y;if(Math.hypot(p.x,p.y)>3)p.state='done';
 }
-function aggregateExitPopulation(total=S.total){
+function aggregateExitPopulation(){
  let physical=people.reduce((sum,p)=>sum+(p.state==='exit'&&Number.isFinite(p.admittedCount)?Math.max(0,p.admittedCount):0),0);
- return Math.max(0,total-physical);
+ // Aggregate only the people expected to be on the four-second exit walk now;
+ // lifetime admissions have already left the scene and must not keep cycling.
+ let active=Math.ceil(Math.max(0,rate)/(60*CROWD_EXIT_RATE));
+ return Math.max(0,active-physical);
 }
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false){
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
@@ -911,7 +914,7 @@ function drawWaitingCrowd(x,y,r){
  let seaside=S.meta.site==='seaside',airport=S.meta.site==='airport',sources=arrivalSources.filter(source=>source&&source.remaining>0&&Number.isFinite(source.x)&&Number.isFinite(source.y)),sourceWaiting=sources.reduce((total,source)=>total+source.remaining,0),walkInQueue=Math.max(0,queue-sourceWaiting),left=airport?walkInQueue*.25:seaside?walkInQueue*.5:walkInQueue,right=airport?walkInQueue*.25:seaside?walkInQueue*.5:0,helicopter=airport?walkInQueue*.5:0;
  // Ambient city traffic is a separate rear stream; the ticket queue remains
  // on the foreground approach regardless of how many people are waiting.
- if(S.meta.site==='main')left=Math.floor(S.total*.03);
+ if(S.meta.site==='main')left=Math.ceil(Math.max(0,rate)*.03);
  let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
  if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
  const flows=[],addFlow=(target,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx:x+target.x*r,cy:y+target.y*r*GROUND_Y_SCALE,cr:r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset,exitRoute})};
@@ -1152,7 +1155,7 @@ function resolveBladeSegmentContact(x,y,oldX,oldY,segment,radius){
  return {x:qx+nx*radius,y:qy+ny*radius};
 }
 function bladeOutline(points){let left=[],right=[];for(let i=0;i<points.length;i++){let prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)],dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,w=bladeHalfWidth(i/(points.length-1)),p=points[i];left.push({x:p.x+nx*w,y:p.y+ny*w});right.push({x:p.x-nx*w,y:p.y-ny*w})}return left.concat(right.reverse())}
-const ENTRY={x:-.5,y:.8660254}, ENTRY_RIGHT={x:.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.05;
+const ENTRY={x:-.5,y:.8660254}, ENTRY_RIGHT={x:.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.07;
 if(Array.isArray(S.deliveryLoads))deliveryLoads=S.deliveryLoads.filter(load=>load&&Number.isFinite(load.reward)&&!load.done).map(load=>({...load,state:'approach',x:ENTRY.x*2.2,y:ENTRY.y*2.2,rot:Math.atan2(ENTRY.y,ENTRY.x),done:false}));
 function guestEntry(p){return p?.entrySide===1?ENTRY_RIGHT:ENTRY}
 function normalizeAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
