@@ -857,7 +857,7 @@ function aggregateExitPopulation(total=S.total){
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false){
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
   let id=i+offset,p=crowdPerson(id),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),offset),lane=(id&1)?1:-1,point=backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
-  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,crowdWalkerScale(backgroundRoute?0.72:flow,count),0,time*7+p.phase);
+  if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,crowdWalkerScale(flow,count)*(backgroundRoute ? 0.72 : 1),0,time*7+p.phase);
  }
 }
 function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false){
