@@ -4,7 +4,7 @@ const canvas = $('#scene'), ctx = canvas.getContext('2d');
 const crowdCanvas=$('#crowdScene');let crowdRenderer=null,crowdPointCount=0;
 const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const GROUND_Y_SCALE=.85;
-const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
+const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=0;
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=30000,CROWD_HANDOFF_QUEUE_SIZE=12;
@@ -1106,7 +1106,7 @@ function draw(){
  // Door leaves rise above the ground plane and rotate with the axle.
  let bladeCount=doorBladeCount(),height=Math.max(15,r*.13);
  for(let i=0;i<bladeCount;i++){
-  let a=angle+i*Math.PI*2/bladeCount,points=bladeOutline(bladePoints()),c=Math.cos(a),s=Math.sin(a);
+  let a=angle+i*Math.PI*2/bladeCount,points=bladeOutline(bladePoints(),a),c=Math.cos(a),s=Math.sin(a);
   let projected=points.map(q=>({x:x+(q.x*c-q.y*s)*r,y:y+(q.x*s+q.y*c)*r*GROUND_Y_SCALE}));
   ctx.save();ctx.beginPath();projected.forEach((q,j)=>{if(j===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)});
   for(let j=projected.length-1;j>=0;j--)ctx.lineTo(projected[j].x,projected[j].y+height);
@@ -1207,8 +1207,12 @@ function bladeHalfWidth(t){
  if(S.blade<9)return .025+.045*t;
  return .02+.043*Math.sin(Math.PI*.5*t);
 }
-function bladeSegments(shape){return shape.slice(0,-1).map((A,j)=>{let B=shape[j+1],vx=B.x-A.x,vy=B.y-A.y,len=Math.hypot(vx,vy);return {ax:A.x,ay:A.y,ux:vx/len,uy:vy/len,len,collisionRadius:PERSON_RADIUS+bladeHalfWidth((j+.5)/(shape.length-1))}})}
-function bladeProfileBounds(profile){let min=Infinity,max=-Infinity,maxWidth=0;for(let i=0;i<profile.length;i++){let p=profile[i],angle=Math.atan2(p.y,p.x);min=Math.min(min,angle);max=Math.max(max,angle);maxWidth=Math.max(maxWidth,bladeHalfWidth(i/(profile.length-1)))}return {min,max,mid:(min+max)*.5,maxWidth}}
+// The opening footage shows the horizontal panels face-on and the vertical
+// pair edge-on; project their visible and colliding width by the same factor.
+function bladeWidthFactor(orientation){return S.blade===0?.35+1.65*Math.cos(orientation)**2:1}
+function bladeCollisionRadius(segment,orientation,bodyRadius=PERSON_RADIUS){return segment.collisionRadius+segment.halfWidth*(bladeWidthFactor(orientation)-1)+Math.max(0,bodyRadius-PERSON_RADIUS)}
+function bladeSegments(shape){return shape.slice(0,-1).map((A,j)=>{let B=shape[j+1],vx=B.x-A.x,vy=B.y-A.y,len=Math.hypot(vx,vy),halfWidth=bladeHalfWidth((j+.5)/(shape.length-1));return {ax:A.x,ay:A.y,ux:vx/len,uy:vy/len,len,halfWidth,collisionRadius:PERSON_RADIUS+halfWidth}})}
+function bladeProfileBounds(profile){let min=Infinity,max=-Infinity,maxWidth=0;for(let i=0;i<profile.length;i++){let p=profile[i],profileAngle=Math.atan2(p.y,p.x);min=Math.min(min,profileAngle);max=Math.max(max,profileAngle);maxWidth=Math.max(maxWidth,bladeHalfWidth(i/(profile.length-1))* (S.blade===0?2:1))}return {min,max,mid:(min+max)*.5,maxWidth}}
 function bladeCandidateWindow(x,y,a0,a1,count,bounds,bodyRadius=PERSON_RADIUS){
  let radius=Math.hypot(x,y),padding=Math.asin(Math.min(1,(bodyRadius+bounds.maxWidth)/Math.max(.001,radius)))+Math.abs(a1-a0)*.5,step=Math.PI*2/count,half=(bounds.max-bounds.min)*.5+padding;
  if(radius<=bodyRadius+bounds.maxWidth)return {all:true,center:0,reach:0,size:count};
@@ -1225,7 +1229,7 @@ function resolveBladeSegmentContact(x,y,oldX,oldY,segment,radius){
  else{let sign=oldSide!==0?(oldSide>0?1:-1):1;nx=-uy*sign;ny=ux*sign}
  return {x:qx+nx*radius,y:qy+ny*radius};
 }
-function bladeOutline(points){let left=[],right=[];for(let i=0;i<points.length;i++){let prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)],dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,w=bladeHalfWidth(i/(points.length-1)),p=points[i];left.push({x:p.x+nx*w,y:p.y+ny*w});right.push({x:p.x-nx*w,y:p.y-ny*w})}return left.concat(right.reverse())}
+function bladeOutline(points,orientation=0){let left=[],right=[],widthFactor=bladeWidthFactor(orientation);for(let i=0;i<points.length;i++){let prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)],dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,w=bladeHalfWidth(i/(points.length-1))*widthFactor,p=points[i];left.push({x:p.x+nx*w,y:p.y+ny*w});right.push({x:p.x-nx*w,y:p.y-ny*w})}return left.concat(right.reverse())}
 const ENTRY={x:-.5,y:.8660254}, ENTRY_RIGHT={x:.5,y:.8660254}, EXIT={x:.5,y:-.8660254}, PERSON_RADIUS=.03;
 if(Array.isArray(S.deliveryLoads))deliveryLoads=S.deliveryLoads.filter(load=>load&&Number.isFinite(load.reward)&&!load.done).map(load=>({...load,state:'approach',x:ENTRY.x*2.2,y:ENTRY.y*2.2,rot:Math.atan2(ENTRY.y,ENTRY.x),done:false}));
 function guestEntry(p){return p?.entrySide===1?ENTRY_RIGHT:ENTRY}
@@ -1281,7 +1285,7 @@ function blockApproachOnBlade(p,oldX,oldY,a0,a1,shape,count,profileBounds,candid
   let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count,co=Math.cos(oldA),so=Math.sin(oldA),cn=Math.cos(newA),sn=Math.sin(newA);
   let oldXLocal=co*oldX+so*oldY,oldYLocal=-so*oldX+co*oldY,localX=cn*p.x+sn*p.y,localY=-sn*p.x+cn*p.y;
   for(let segment of shape){
-   let collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS),contact=resolveBladeSegmentContact(localX,localY,oldXLocal,oldYLocal,segment,collisionRadius);
+   let collisionRadius=bladeCollisionRadius(segment,(oldA+newA)*.5,bodyRadius),contact=resolveBladeSegmentContact(localX,localY,oldXLocal,oldYLocal,segment,collisionRadius);
    if(!contact)continue;
    localX=contact.x;localY=contact.y;p.x=cn*localX-sn*localY;p.y=sn*localX+cn*localY;p.collisions=(p.collisions||0)+1;return {blade:i,localX,localY};
   }
@@ -1315,12 +1319,12 @@ function simulateCrowd(dt,startAngle,omega){
  spawnCredit=Math.min(10,spawnCredit+dt*(3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1));
  while(spawnCredit>=1 && spawnVisitor())spawnCredit--;
  const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
- const bladeReach=shape.reduce((reach,segment)=>Math.max(reach,Math.hypot(segment.ax,segment.ay)+segment.len+segment.collisionRadius),0);
+ const bladeReach=shape.reduce((reach,segment)=>Math.max(reach,Math.hypot(segment.ax,segment.ay)+segment.len+PERSON_RADIUS+segment.halfWidth*(S.blade===0?2:1)),0);
  for(let p of people){if(p.special==='courier'&&p.state!=='exit')p.remaining-=dt;if(S.meta.site==='airport'&&p.deadline>0)p.deadline=Math.max(0,p.deadline-dt);if(p.heliTime>0)p.heliTime=Math.max(0,p.heliTime-dt)}
  let steps=Math.max(1,Math.ceil(Math.abs(omega)*dt/.045)), sub=dt/steps;
  for(let step=0;step<steps;step++){
   let a0=startAngle+omega*sub*step, a1=a0+omega*sub;
-  let blades=Array.from({length:count},(_,i)=>{let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count;return {co:Math.cos(oldA),so:Math.sin(oldA),cn:Math.cos(newA),sn:Math.sin(newA)}});
+  let blades=Array.from({length:count},(_,i)=>{let oldA=a0+i*Math.PI*2/count,newA=a1+i*Math.PI*2/count;return {co:Math.cos(oldA),so:Math.sin(oldA),cn:Math.cos(newA),sn:Math.sin(newA),collisionAngle:(oldA+newA)*.5}});
   const giantStomps=[];
   for(let p of people){
    p.jump=Math.max(0,(p.jump||0)-sub*.22);
@@ -1366,9 +1370,9 @@ function simulateCrowd(dt,startAngle,omega){
      const window=bladeCandidateWindow(ox,oy,a0,a1,count,profileBounds,bodyRadius);
      for(let j=0;j<window.size;j++){
       let i=window.all?j:((window.center+j-window.reach)%count+count)%count;
-      let {co,so,cn,sn}=blades[i],oldX=co*ox+so*oy,oldY=-so*ox+co*oy,localX=cn*ox+sn*oy,localY=-sn*ox+cn*oy,bladeContact=false;
+      let {co,so,cn,sn,collisionAngle}=blades[i],oldX=co*ox+so*oy,oldY=-so*ox+co*oy,localX=cn*ox+sn*oy,localY=-sn*ox+cn*oy,bladeContact=false;
       for(let segment of shape){
-       let collisionRadius=segment.collisionRadius+Math.max(0,bodyRadius-PERSON_RADIUS),contact=resolveBladeSegmentContact(localX,localY,oldX,oldY,segment,collisionRadius);
+       let collisionRadius=bladeCollisionRadius(segment,collisionAngle,bodyRadius),contact=resolveBladeSegmentContact(localX,localY,oldX,oldY,segment,collisionRadius);
        if(contact){localX=contact.x;localY=contact.y;p.collisions++;bladeContact=true}
       }
       if(bladeContact){
@@ -1447,7 +1451,7 @@ function resolveVisitorContacts(finalAngle){
   visitorContactNext[i]=-1;if(visitorContactHead[key]===-1)visitorContactHead[key]=i;else visitorContactNext[visitorContactTail[key]]=i;visitorContactTail[key]=i;
  }
  const profile=bladePoints(),profileBounds=bladeProfileBounds(profile),shape=bladeSegments(profile),count=doorBladeCount();
- const blades=Array.from({length:count},(_,i)=>{let a=finalAngle+i*Math.PI*2/count;return {c:Math.cos(a),s:Math.sin(a)}});
+ const blades=Array.from({length:count},(_,i)=>{let a=finalAngle+i*Math.PI*2/count;return {c:Math.cos(a),s:Math.sin(a),angle:a}});
  for(let p of people){
   if(p.state!=='inside')continue;
   if(Number.isInteger(p.doorBlade)){
@@ -1463,7 +1467,7 @@ function resolveVisitorContacts(finalAngle){
    let lx=c*p.x+s*p.y,ly=-s*p.x+c*p.y;
    let touched=false;
    for(let segment of shape){
-    let collisionRadius=segment.collisionRadius+Math.max(0,(p.bodyRadius||PERSON_RADIUS)-PERSON_RADIUS),contact=resolveBladeSegmentContact(lx,ly,ox,oy,segment,collisionRadius);
+    let collisionRadius=bladeCollisionRadius(segment,blades[i].angle,p.bodyRadius||PERSON_RADIUS),contact=resolveBladeSegmentContact(lx,ly,ox,oy,segment,collisionRadius);
     if(contact){lx=contact.x;ly=contact.y;touched=true}
    }
    if(touched){p.x=c*lx-s*ly;p.y=s*lx+c*ly}

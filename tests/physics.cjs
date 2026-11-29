@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');
   people=[visitor(.5,.35)];let before={x:people[0].x,y:people[0].y};simulateCrowd(.5,0,0);
   let stopped={...people[0]},noPayment=S.total;
   people=[visitor(.5,.06)];let carryBefore={x:people[0].x,y:people[0].y};simulateCrowd(.016,0,2);simulateCrowd(.1,.032,2);let pushed={...people[0]};
-  let levels=[0,1,3,6,9],profiles=levels.map(level=>bladePoints(level)),bladeNames=levels.map(level=>bladeShapeName(level));let initialShape=profiles[0],initialBladeThickness=bladeHalfWidth(1);S.blade=6;let curvedShape=profiles[3],bladeVolume=bladeHalfWidth(1);S.blade=9;let turbineVolume=bladeHalfWidth(1);
+  let levels=[0,1,3,6,9],profiles=levels.map(level=>bladePoints(level)),bladeNames=levels.map(level=>bladeShapeName(level));let initialShape=profiles[0],initialBladeThickness=bladeHalfWidth(1),initialSegment=bladeSegments(initialShape)[5],horizontalBladeWidth=bladeWidthFactor(0),verticalBladeWidth=bladeWidthFactor(Math.PI/2),horizontalBladeCollider=bladeCollisionRadius(initialSegment,0),verticalBladeCollider=bladeCollisionRadius(initialSegment,Math.PI/2);S.blade=6;let curvedShape=profiles[3],bladeVolume=bladeHalfWidth(1);S.blade=9;let turbineVolume=bladeHalfWidth(1);
   // Force a collision with the fast leaf and verify a flung person comes back,
   // without being counted as admitted.
   S.blade=0;people=[visitor()];queue=0;let random=Math.random;Math.random=()=>0;
@@ -27,7 +27,7 @@ const assert=require('node:assert/strict');
    if(Number.isInteger(p.doorBlade)){if(!firstCarry)firstCarry={x:p.x,y:p.y};else carryDistance=Math.max(carryDistance,Math.hypot(p.x-firstCarry.x,p.y-firstCarry.y))}
   }
   let standingWalk=guestWalkPhase({state:'inside',phase:0}),leavingWalk=guestWalkPhase({state:'inside',exitReady:true,phase:0}),walkingScale=guestScale({state:'approach'},100),carriedScale=guestScale({state:'inside',doorBlade:0},100),frontScale=guestScale({state:'approach',y:1},100),rearScale=guestScale({state:'approach',y:-1},100);
-  return {before,stopped,pushed,carryBefore,noPayment,profiles,bladeNames,initialShape,initialBladeThickness,curvedShape,bladeVolume,turbineVolume,flying,returned,flingTotal,exitState,total:payoutTotal,money:payoutMoney,caughtAtEntry,firstCarry,carryDistance,standingWalk,leavingWalk,walkingScale,carriedScale,frontScale,rearScale,cameraZoom:settings.zoom,personRadius:PERSON_RADIUS};
+  return {before,stopped,pushed,carryBefore,noPayment,profiles,bladeNames,initialShape,initialBladeThickness,horizontalBladeWidth,verticalBladeWidth,horizontalBladeCollider,verticalBladeCollider,curvedShape,bladeVolume,turbineVolume,flying,returned,flingTotal,exitState,total:payoutTotal,money:payoutMoney,caughtAtEntry,firstCarry,carryDistance,standingWalk,leavingWalk,walkingScale,carriedScale,frontScale,rearScale,cameraZoom:settings.zoom,personRadius:PERSON_RADIUS};
  });
  assert.equal(result.stopped.x,result.before.x,'stationary leaf does not pull visitors through');assert.equal(result.stopped.y,result.before.y);assert.equal(result.noPayment,0);
  assert(result.pushed.collisions>0,'rotating leaf collides with visitor');assert(result.pushed.doorBlade===0,'visitor remains attached to the leaf after contact');assert(result.pushed.y>result.carryBefore.y+.02,'sweeping leaf carries visitor along');
@@ -58,6 +58,7 @@ const assert=require('node:assert/strict');
  assert.deepEqual(result.bladeNames,['直叶','铲斗叶','叶轮叶','螺旋叶','涡轮叶']);
  assert(result.initialShape.every(p=>Math.abs(p.y)<1e-12),'the opening door starts with straight leaves');
  assert(result.initialBladeThickness>=.055&&result.initialBladeThickness<=.065,'the opening straight leaves keep the broad profile measured from the official trailer');
+ assert.equal(result.horizontalBladeWidth,2,'the opening horizontal panel presents its broad face to the reference camera');assert(Math.abs(result.verticalBladeWidth-.35)<1e-10,'the opening vertical panel is foreshortened to its narrow edge in the reference frame');assert(result.horizontalBladeCollider>result.verticalBladeCollider,'the opening panel collision width follows its orientation-dependent rendered edge');
  for(let i=0;i<result.profiles.length-1;i++)assert.notDeepEqual(result.profiles[i],result.profiles[i+1],`blade profiles ${i} and ${i+1} have different physical geometry`);
  assert(result.curvedShape.some(p=>p.y>0),'upgraded blade has a curved collision shape');
  assert(result.bladeVolume>.06&&result.bladeVolume<.08&&result.turbineVolume>.06&&result.turbineVolume<.08,'the high-stage spiral and turbine blades keep the thin profile shown in the official screenshots');
