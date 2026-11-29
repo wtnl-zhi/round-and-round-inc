@@ -8,7 +8,7 @@ const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=10000,CROWD_HANDOFF_QUEUE_SIZE=12;
-const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_EXIT_MERGE_X=1.2,CROWD_EXIT_MERGE_PROGRESS=.4,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
+const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_REAR_AMBIENT_COUNT=90,CROWD_REAR_AMBIENT_SEED=110000,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.95,projectionVersion:3,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
@@ -108,13 +108,7 @@ void main(){
  float side=(lane*pathFlow*(1.2+edge*.35)+(v-.5)*pathFlow*.8+(bend-.5)*pathFlow*.35+sin(pathFlow*8.4+phase)*.06*pathFlow)*laneScale*split*${CROWD_PATH_WIDTH.toFixed(2)};
  vec2 ground;
  if(u_exitRoute>0.5){
-  float mergeX=${CROWD_EXIT_MERGE_X.toFixed(2)},mergeAt=${CROWD_EXIT_MERGE_PROGRESS.toFixed(2)},rearLength=${CROWD_REAR_PATH_LENGTH.toFixed(1)},mergeProgress=mergeX/rearLength+.5;
-  float mergeY=-1.24-.12*sin(mergeProgress*3.14159265)+(v-.5)*.24+lane*.025+sin(mergeProgress*6.2831853+phase)*.018;
-  float rearDerivative=-.12*3.14159265*cos(mergeProgress*3.14159265)+.018*6.2831853*cos(mergeProgress*6.2831853+phase);
-  float postSpeed=(u_length-mergeX)/(1.0-mergeAt),q=pathFlow/mergeAt,q2=q*q,q3=q2*q;
-  vec2 p0=vec2(.51,-.8833459),p1=vec2(.55,-1.0),p2=vec2(mergeX-postSpeed*mergeAt/3.0,mergeY-rearDerivative/rearLength*postSpeed*mergeAt/3.0),p3=vec2(mergeX,mergeY);
-  if(pathFlow<mergeAt)ground=(1.0-3.0*q+3.0*q2-q3)*p0+(3.0*q-6.0*q2+3.0*q3)*p1+(3.0*q2-3.0*q3)*p2+q3*p3;
-  else{float x=mergeX+(u_length-mergeX)*(pathFlow-mergeAt)/(1.0-mergeAt),rearFlow=clamp(x/rearLength+.5,0.0,1.0);ground=vec2(x,-1.24-.12*sin(rearFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(rearFlow*6.2831853+phase)*.018);}
+  ground=vec2(.51+pathFlow*u_length,-.8833459+lane*.035+(v-.5)*.03+sin(pathFlow*6.2831853+phase)*.015);
  }else if(u_backgroundRoute>0.5){
   float rearY=-1.24-.12*sin(pathFlow*3.14159265)+(v-.5)*.24+lane*.025+sin(pathFlow*6.2831853+phase)*.018;
   ground=vec2((pathFlow-.5)*u_length,rearY);
@@ -579,6 +573,16 @@ function drawGuest(p,x,y,scale,tilt=0,walk=0){
  }
  person(x,y,scale,tilt,walk,p.special,p.suitcase,p.species);
 }
+function approachGuestUsesCrowdSprite(p){return !p.special&&!p.species&&Math.hypot(p.x||0,p.y||0)>1.45}
+function drawApproachGuest(p,x,y,scale,walk=0){
+ if(!approachGuestUsesCrowdSprite(p)){drawGuest(p,x,y,scale,0,walk);return}
+ const members=guestGroupMemberCount(p.weight);
+ if(members>1)for(let i=1;i<members;i++){
+  let phase=(p.phase||0)+i*.43,angle=(p.phase||0)+i*2.399963229728653,radius=scale*(8+Math.floor((i-1)/5)*5);
+  drawCrowdSprite(x+Math.cos(angle)*radius,y+Math.sin(angle)*radius*.62,scale*.72*2.2,phase);
+ }
+ drawCrowdSprite(x,y,scale*2.2,p.phase||0);
+}
 function guestLift(p,r){return Math.max(0,p.jump||0)*r*GROUND_Y_SCALE}
 function guestWalkPhase(p){return p.state==='inside'&&!p.exitReady?0:time*7+p.phase}
 function wallSegment(x1,y1,x2,y2,height,detail=0){
@@ -863,11 +867,12 @@ function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length,con
  return {x:entry.x*.88+offset.x,y:entry.y*.88+offset.y};
 }
 function crowdExitPoint(progress,lane,phase,spread,length=CROWD_MAIN_PATH_LENGTH){
- if(S.meta.site!=='main'){let offset=crowdPathPoint(EXIT,progress,lane,phase,spread,length);return {x:EXIT.x*1.02+offset.x,y:EXIT.y*1.02+offset.y}}
- let t=Math.max(0,Math.min(1,progress)),mergeX=CROWD_EXIT_MERGE_X,mergeAt=CROWD_EXIT_MERGE_PROGRESS,mergeProgress=mergeX/CROWD_REAR_PATH_LENGTH+.5,merge=crowdRearPathPoint(mergeProgress,lane,phase,spread),postSpeed=(length-mergeX)/(1-mergeAt);
- if(t>=mergeAt){let x=mergeX+(length-mergeX)*(t-mergeAt)/(1-mergeAt),rearProgress=Math.max(0,Math.min(1,x/CROWD_REAR_PATH_LENGTH+.5));return crowdRearPathPoint(rearProgress,lane,phase,spread)}
- let q=t/mergeAt,q2=q*q,q3=q2*q,u=1-q,rearDerivative=-.12*Math.PI*Math.cos(mergeProgress*Math.PI)+.018*2*Math.PI*Math.cos(mergeProgress*Math.PI*2+phase),p0={x:EXIT.x*1.02,y:EXIT.y*1.02},p1={x:.55,y:-1},p2={x:mergeX-postSpeed*mergeAt/3,y:merge.y-rearDerivative/CROWD_REAR_PATH_LENGTH*postSpeed*mergeAt/3},p3=merge;
- return {x:u*u*u*p0.x+3*u*u*q*p1.x+3*u*q2*p2.x+q3*p3.x,y:u*u*u*p0.y+3*u*u*q*p1.y+3*u*q2*p2.y+q3*p3.y};
+ if(S.meta.site==='main'){
+  let flow=Math.max(0,Math.min(1,progress));
+  return {x:EXIT.x*1.02+flow*length,y:EXIT.y*1.02+lane*.035+(spread-.5)*.03+Math.sin(flow*Math.PI*2+phase)*.015};
+ }
+ let offset=crowdPathPoint(EXIT,progress,lane,phase,spread,length);
+ return {x:EXIT.x*1.02+offset.x,y:EXIT.y*1.02+offset.y};
 }
 function foregroundQueueLayout(population){
  let entries=[],index=0,specialIndex=0,limit=Math.min(Math.floor(Math.max(0,population)),CROWD_HANDOFF_QUEUE_SIZE),groupSize=crowdMainGroupSize(),total=Math.floor(Math.max(0,population));
@@ -884,8 +889,9 @@ function advanceExitingVisitor(p,dt){
 }
 function aggregateExitPopulation(){
  let physical=people.reduce((sum,p)=>sum+(p.state==='exit'&&Number.isFinite(p.admittedCount)?Math.max(0,p.admittedCount):0),0);
- // Aggregate only the people expected to be on the four-second exit walk now;
- // lifetime admissions have already left the scene and must not keep cycling.
+ // Branches with a visible front exit can fill that exit from current traffic;
+ // the main shop's people leave on a separate route and are never copied into
+ // the independent rear crosswalk.
  let active=Math.ceil(Math.max(0,rate)/(60*CROWD_EXIT_RATE));
  return Math.max(0,active-physical);
 }
@@ -919,25 +925,25 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length
 function drawWaitingCrowd(x,y,r){
  crowdPointCount=0;foregroundQueueCount=0;foregroundQueueOffset=crowdQueueOffset;
  let seaside=S.meta.site==='seaside',airport=S.meta.site==='airport',sources=arrivalSources.filter(source=>source&&source.remaining>0&&Number.isFinite(source.x)&&Number.isFinite(source.y)),sourceWaiting=sources.reduce((total,source)=>total+source.remaining,0),walkInQueue=Math.max(0,queue-sourceWaiting),left=airport?walkInQueue*.25:seaside?walkInQueue*.5:walkInQueue,right=airport?walkInQueue*.25:seaside?walkInQueue*.5:0,helicopter=airport?walkInQueue*.5:0;
- // Ambient city traffic is a separate rear stream; the ticket queue remains
- // on the foreground approach regardless of how many people are waiting.
- if(S.meta.site==='main')left=Math.ceil(Math.max(0,rate)*.03);
+ // Ambient city traffic is a fixed, independent rear stream. It neither joins
+ // the entrance queue nor changes when the wheel admits more visitors.
+ if(S.meta.site==='main')left=CROWD_REAR_AMBIENT_COUNT;
  let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
  if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
  const flows=[],addFlow=(target,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx:x+target.x*r,cy:y+target.y*r*GROUND_Y_SCALE,cr:r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset,exitRoute})};
  if(S.meta.site==='main'){
   // The foreground queue leads directly into physical visitors. Ambient
-  // pedestrians cross behind the rotor and never join the entrance lane.
+  // pedestrians use a separate rear lane and never join or exit the queue.
   let preview=foregroundQueueLayout(walkInQueue);foregroundQueueCount=preview.covered;
   crowdPointCount=foregroundQueueCount;
   let remainingQueue=Math.max(0,Math.floor(walkInQueue)-foregroundQueueCount);
   if(remainingQueue)addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,remainingQueue,false,foregroundQueueOffset+foregroundQueueCount,CROWD_MAIN_PATH_LENGTH,false,true,false,foregroundQueueOffset);
-  let ambientCount=Math.max(0,Math.floor(left));if(ambientCount)addFlow({x:0,y:0},ENTRY,ambientCount,true,12011,CROWD_REAR_PATH_LENGTH,false,false,true);
+  let ambientCount=Math.max(0,Math.floor(left));if(ambientCount)addFlow({x:0,y:0},ENTRY,ambientCount,true,CROWD_REAR_AMBIENT_SEED,CROWD_REAR_PATH_LENGTH,false,false,true);
  }else addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,left,false,0,3.55);
  if(right)addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,right,false,12011);
  if(helicopter){let sideA=Math.ceil(helicopter*.5),sideB=helicopter-sideA;addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,sideA,false,24013);addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,sideB,false,30017)}
  sources.forEach((source,i)=>{let target=source.entrySide===1?ENTRY_RIGHT:ENTRY,tx=target.x*.88,ty=target.y*.88,dx=source.x-tx,dy=source.y-ty,d=Math.hypot(dx,dy);if(d>.04)addFlow({x:tx,y:ty},{x:dx/d,y:dy/d},source.remaining,false,36011+i*12007,d,true)});
- let mainExitRoute=S.meta.site==='main';addFlow(mainExitRoute?{x:0,y:0}:{x:EXIT.x*1.02,y:EXIT.y*1.02},EXIT,aggregateExitPopulation(),true,7319,CROWD_MAIN_PATH_LENGTH,false,false,false,7319,mainExitRoute);
+ if(S.meta.site!=='main')addFlow({x:EXIT.x*1.02,y:EXIT.y*1.02},EXIT,aggregateExitPopulation(),true,7319,CROWD_MAIN_PATH_LENGTH);
  // The crowd setting is one shared budget for every visible stream, rather
  // than a separate million-person allowance for every side of the door.
  const frameLimit=Math.max(0,Math.min(settings.crowdLimit,crowdRenderer?settings.crowdLimit:distantCrowd.length)-foregroundQueueCount),requested=flows.reduce((sum,flow)=>sum+flow.count,0);
@@ -956,9 +962,9 @@ function drawForegroundQueue(x,y,r){
  let walkers=[];
  for(let {id,member,weight,special,species} of foregroundQueueLayout(foregroundQueueCount).entries){
   let flow=crowdFlowProgress(id,false,time,true,crowdMainSpacing(),foregroundQueueOffset),lane=(id&1)?1:-1,point=crowdVisitorPoint(ENTRY,ENTRY,flow,lane,member.phase,member.v,CROWD_MAIN_PATH_LENGTH),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
-  if(px>-45&&px<innerWidth+45&&py>-45&&py<innerHeight+45){let visitor={state:'approach',queuePreview:true,crowdQueueId:id,weight,phase:member.phase,special,species,y:point.y,pathProgress:flow,pathLength:CROWD_MAIN_PATH_LENGTH,approachSpeed:CROWD_STREAM_RATE*(1-CROWD_HANDOFF_PROGRESS)*CROWD_MAIN_PATH_LENGTH,deadline:0,suitcase:false},scale=approachGuestScale(visitor,r);walkers.push({px,py,scale,walk:time*7+member.phase,visitor,id})}
+  if(px>-45&&px<innerWidth+45&&py>-45&&py<innerHeight+45){let visitor={state:'approach',queuePreview:true,crowdQueueId:id,weight,phase:member.phase,special,species,x:point.x,y:point.y,pathProgress:flow,pathLength:CROWD_MAIN_PATH_LENGTH,approachSpeed:CROWD_STREAM_RATE*(1-CROWD_HANDOFF_PROGRESS)*CROWD_MAIN_PATH_LENGTH,deadline:0,suitcase:false},scale=approachGuestScale(visitor,r);walkers.push({px,py,scale,walk:time*7+member.phase,visitor,id})}
  }
- walkers.sort((a,b)=>a.py-b.py||a.id-b.id);for(let p of walkers)drawGuest(p.visitor,p.px,p.py,p.scale,0,p.walk);
+ walkers.sort((a,b)=>a.py-b.py||a.id-b.id);for(let p of walkers)drawApproachGuest(p.visitor,p.px,p.py,p.scale,p.walk);
 }
 
 function smoothstep01(value){let t=Math.max(0,Math.min(1,value));return t*t*(3-2*t)}
@@ -1030,8 +1036,14 @@ function draw(){
  else if(S.meta.site==='airport'&&detail>=2){drawStation(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawStation(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  ellipse(x+5,y+13,r*1.02,r*.64,'#eee');ellipse(x,y,r,r*GROUND_Y_SCALE,'#fff');drawForegroundQueue(x,y,r);
  // Keep visitors on the floor above the white disc and sort them by depth.
- const approachVisitors=people.filter(p=>p.state==='approach').sort((a,b)=>a.y-b.y);
- for(let p of approachVisitors){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,approachGuestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
+ const approachVisitors=[];
+ for(let p of people)if(p.state==='approach'){
+  let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);
+  if(px<-64||px>w+64||py<-72||py>h+72)continue;
+  approachVisitors.push({p,px,py});
+ }
+ approachVisitors.sort((a,b)=>a.p.y-b.p.y);
+ for(let visitor of approachVisitors){let p=visitor.p,px=visitor.px,py=visitor.py;drawApproachGuest(p,px,py,approachGuestScale(p,r),guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  const insideVisitors=people.filter(p=>p.state==='inside').sort((a,b)=>a.y-b.y);
  // Keep the passenger tag behind riders while allowing the blades to occlude
