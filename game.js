@@ -7,7 +7,7 @@ const GROUND_Y_SCALE=.85;
 const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
-const PHYSICAL_CROWD_CAP=10000,CROWD_HANDOFF_QUEUE_SIZE=12,CROWD_CONTACT_RADIUS=1.32;
+const PHYSICAL_CROWD_CAP=10000,CROWD_HANDOFF_QUEUE_SIZE=12;
 const CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_EXIT_MERGE_X=1.2,CROWD_EXIT_MERGE_PROGRESS=.4,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.95,projectionVersion:3,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
@@ -1324,19 +1324,19 @@ function resolveVisitorContacts(finalAngle){
  for(let p of people)if(p.state==='inside')before.set(p,{x:p.x,y:p.y});
  for(let i=0;i<people.length;i++){
   let p=people[i];if(p.state!=='inside'&&p.state!=='approach')continue;
-  // Offscreen queue walkers keep their own path motion. Near the entrance,
-  // the doorway crowd keeps body collisions; the distant queue stays flow-based.
+   // Offscreen queue walkers keep their own path motion. Every visible visitor
+   // retains mutual body separation while distant crowds stay flow-based.
   if(p.state==='approach'){
    let screenX=cameraX+p.x*cameraRadius,screenY=cameraY+p.y*cameraRadius*GROUND_Y_SCALE;
-   let contactRadius=CROWD_CONTACT_RADIUS+(p.bodyRadius||PERSON_RADIUS);
-   if(screenX < -48 || screenX > innerWidth+48 || screenY < -48 || screenY > innerHeight+48 || p.x*p.x+p.y*p.y>contactRadius*contactRadius)continue;
+   if(screenX < -48 || screenX > innerWidth+48 || screenY < -48 || screenY > innerHeight+48)continue;
   }
   let gx=Math.floor(p.x/cell),gy=Math.floor(p.y/cell);
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
    let bucket=grid.get(cellKey(gx+dx,gy+dy));if(!bucket)continue;
    for(let q of bucket){
-    let rp=p.bodyRadius||PERSON_RADIUS,rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d=Math.hypot(x,y),min=rp+rq;
-    if(d>=min)continue;
+    let rp=p.bodyRadius||PERSON_RADIUS,rq=q.bodyRadius||PERSON_RADIUS,x=p.x-q.x,y=p.y-q.y,d2=x*x+y*y,min=rp+rq;
+    if(d2>=min*min)continue;
+    let d=Math.sqrt(d2);
     if(d<1e-6){let a=(i*2.399963)%6.283185;x=Math.cos(a);y=Math.sin(a);d=0}else{x/=d;y/=d}
     let penetration=min-d,pFixed=Number.isInteger(p.doorBlade),qFixed=Number.isInteger(q.doorBlade);
     if(pFixed&&qFixed)continue;
