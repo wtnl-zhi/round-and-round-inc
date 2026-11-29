@@ -416,6 +416,9 @@ $('#routesModal').oncontextmenu=e=>{e.preventDefault();$('#closeRoutes').click()
 $('#pause').onclick=()=>{if(finaleCamera)return;paused=true;clearManualInput();$('#pauseBranch').hidden=!S.meta.records.some(r=>r.branch===S.meta.branch);$('#modal').classList.add('open')};
 $('#resume').onclick=()=>{paused=false;last=performance.now();$('#modal').classList.remove('open')};
 function applySettings(){
+ const pageTone=settings.theme==='dark'?0:Math.round(255*settings.brightness/100);
+ document.documentElement.style.backgroundColor=`rgb(${pageTone},${pageTone},${pageTone})`;
+ document.body.style.backgroundColor='transparent';
  document.body.style.filter=(settings.theme==='dark'?'invert(1) ':'')+'brightness('+(settings.brightness/100)+')';
  $('#themeSelect').value=settings.theme;$('#brightness').value=settings.brightness;$('#brightnessValue').textContent=settings.brightness+'%';
  $('#musicVolume').value=settings.musicVolume;$('#musicVolumeValue').textContent=settings.musicVolume+'%';updateMusicVolume();
