@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s);
 const canvas = $('#scene'), ctx = canvas.getContext('2d');
 const crowdCanvas=$('#crowdScene');let crowdRenderer=null,crowdPointCount=0;
-const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
+const KEY = 'rounddoor-v2', HUMANITY = 8200000000, BASE_ADMISSION_FARE=3;
 const GROUND_Y_SCALE=.85;
 const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=0;
 const SETTINGS_KEY='rounddoor-settings-v1';
@@ -205,13 +205,13 @@ let fling=0, flingTimer=0, lastTotal=S.total, rate=0, particles=[], vehicles=[],
 let prizeAnimation=S.prizePending&&typeof S.prizePending==='object'?{...S.prizePending,resultAngle:angle}:null;
 let specialQueue=[], eventClock=0, eventIndex=0, rushTime=0, festivalTime=0, expansionTime=0, repairTime=0, balloons=[], balloonClock=0;
 const upgrades=[
- {id:'promotion',key:'1',name:'宣传',icon:'◖',base:100,scale:1.55,desc:'增加来客'},
+ {id:'promotion',key:'1',name:'宣传',icon:'◖',base:25,scale:1.55,desc:'增加来客'},
  {id:'gear',key:'2',name:'齿轮',icon:'⚙',base:20,scale:1.65,desc:'提高转动力'},
- {id:'flywheel',key:'3',name:'飞轮',icon:'◉',base:25,scale:1.8,desc:'储存手动力并延长转动'},
+ {id:'flywheel',key:'3',name:'飞轮',icon:'◉',base:120,scale:1.8,desc:'储存手动力并延长转动'},
  {id:'auto',key:'4',name:'自动驱动',icon:'◉',base:90,scale:1.7,desc:'自动转门'},
  {id:'rebirth',name:'重新开业',icon:'◉',desc:'获得旋转能量'},
- {id:'door',key:'5',name:'扩大门',icon:'⛶',base:60,scale:1.8,desc:'扩大容量'},
- {id:'blade',key:'6',name:'更换叶片',icon:'✣',base:150,scale:2,desc:'更换叶片形状'},
+ {id:'door',key:'5',name:'扩大门',icon:'⛶',base:180,scale:1.8,desc:'扩大容量'},
+ {id:'blade',key:'6',name:'更换叶片',icon:'✣',base:25000,scale:2,desc:'更换叶片形状'},
  {id:'fee',key:'7',name:'入场费',icon:'▣',base:25,scale:1.65,desc:'提高收入'},
  {id:'group',key:'9',name:'团体入场',icon:'★',base:150,scale:2,desc:'增加接待人数'},
  {id:'research',name:'流体研究',icon:'▽',base:2500,scale:1.8,desc:'研究旋转门的一般解'}
@@ -266,7 +266,7 @@ function upgradeEffect(id,level=S[id]){
  if(id==='auto')return '自动转速 '+Math.min(10,Math.max(0,level)*.65*autoMultiplier()).toFixed(1)+' rad/s';
  if(id==='door')return '门容量 '+Math.max(4,Math.round(4*Math.pow(200,Math.max(0,level)/12)))+' 人';
  if(id==='blade')return '叶片 '+bladeShapeName(level)+' · '+doorBladeCount(level)+' 片';
- if(id==='fee')return '基础入场费 '+fmt(1+level)+' / 人';
+ if(id==='fee')return '基础入场费 '+fmt(BASE_ADMISSION_FARE+level)+' / 人';
  if(id==='group')return '每组代表 '+fmt(Math.pow(2,Math.min(level,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3))))+' 人';
  if(id==='research')return '研究收入 '+(1+Math.min(2,level*.12)).toFixed(2)+'×';
  return '等级 '+level;
@@ -1183,10 +1183,10 @@ function awardAdmission(n,visitor=null){
  let siteBonus=S.meta.site==='luxury'?1.8:S.meta.site==='airport'?(visitor?.deadline>0?1.5:1):1;
  let researchBonus=1+Math.min(2,S.research*.12),feeNegotiation=Math.pow(2.07,perk('feeNegotiation')/3),crankBonus=manualCranking?Math.pow(1.8,perk('crank')/3):1,vipBonus=visitor?.special==='idol'&&perk('vipInvitations')?3.38:1,busBonus=visitor?.source==='bus'&&contract('busCompany')?1.3:1;
  let comboReward=comboBonus();if(comboReward>0){S.meta.comboBonusAwards=(S.meta.comboBonusAwards||0)+1;checkGameAchievements(true)}
- let perGuest=(1+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*feeNegotiation*researchBonus*siteBonus*(festivalTime>0?1.5:1)*(1+comboReward);
+ let perGuest=(BASE_ADMISSION_FARE+S.fee)*(1+S.rebirth*.1)*(1+perk('fees')*.2)*feeNegotiation*researchBonus*siteBonus*(festivalTime>0?1.5:1)*(1+comboReward);
  let giantBonus=visitor?.special==='giant'?Math.max(perGuest*12,rate*3*perGuest*crankBonus):0;
  let vipTip=visitor?.special==='vip'?n*perGuest*.5:0,income=n*perGuest*crankBonus*vipBonus*busBonus+giantBonus+vipTip;
- if(visitor?.special==='courier'&&visitor.remaining>0){let tip=Math.max(20,(1+S.fee)*10);income+=tip;say('快递准时送达！小费 +'+fmt(tip))}
+ if(visitor?.special==='courier'&&visitor.remaining>0){let tip=Math.max(20,(BASE_ADMISSION_FARE+S.fee)*10);income+=tip;say('快递准时送达！小费 +'+fmt(tip))}
  earnMoney(income);
  if(giantBonus)say('巨人入场：额外收入 +'+fmt(giantBonus));
  if(vipTip)say('贵宾入场：额外小费 +'+fmt(vipTip));
@@ -1493,7 +1493,7 @@ function startEvent(type){
 }
 function popBalloon(index){
  if(index<0||index>=balloons.length)return false;
- balloons.splice(index,1);let bonus=Math.max(5,(1+S.fee)*5);earnMoney(bonus);queue+=Math.ceil(10*Math.pow(1.3,Math.min(S.promotion,15)));rushTime=Math.max(rushTime,10);say('广告气球！访客增加 · 收入 +'+fmt(bonus));return true;
+ balloons.splice(index,1);let bonus=Math.max(5,(BASE_ADMISSION_FARE+S.fee)*5);earnMoney(bonus);queue+=Math.ceil(10*Math.pow(1.3,Math.min(S.promotion,15)));rushTime=Math.max(rushTime,10);say('广告气球！访客增加 · 收入 +'+fmt(bonus));return true;
 }
 function popBalloonAt(x,y){
  let g=geo(),i=balloons.findIndex(b=>Math.hypot(x-g.w*b.x,y-(g.h*b.y-b.t*12))<23);return popBalloon(i);

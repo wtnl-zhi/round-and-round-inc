@@ -23,7 +23,7 @@ const assert=require('node:assert/strict');
   S.money=0;S.total=0;S.fee=0;S.rebirth=0;S.meta.perks={};manualCranking=false;festivalTime=0;flingTimer=0;awardAdmission(1,{source:'bus'});let busFare=S.money;
   resetRun(meta);return {discount,expansion,routeLevel,routeOpen,busFare,discountReset:S.gearDiscount,regularValues};
  });
- assert.equal(values.discount.saved,.1);assert(values.discount.price<values.discount.before);assert.equal(values.expansion,60);assert.equal(values.routeLevel,1);assert.equal(values.routeOpen,true);assert.equal(values.busFare,1.3);assert.equal(values.discountReset,0);
+ assert.equal(values.discount.saved,.1);assert(values.discount.price<values.discount.before);assert.equal(values.expansion,60);assert.equal(values.routeLevel,1);assert.equal(values.routeOpen,true);assert(Math.abs(values.busFare-3.9)<1e-10);assert.equal(values.discountReset,0);
  assert.deepEqual(values.regularValues.regularStart,{promotion:2,bus:2,train:2,plane:2});assert.equal(values.regularValues.busRoutePassengers,values.regularValues.baseBusPassengers*1.357,'Bus Routes boosts passenger flow in the active route');
  await page.evaluate(()=>save());await page.reload();assert.deepEqual(await page.evaluate(()=>['expansionCelebration','gearGuild','busCompany','regulars','busRoutes'].map(id=>contract(id))),[0,0,1,1,1]);assert.deepEqual(errors,[]);
  await browser.close();console.log('PASS: expansion traffic, gear discounts, earlier bus access, bus fares and franchise-contract persistence');

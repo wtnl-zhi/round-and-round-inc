@@ -17,7 +17,7 @@ const assert=require('node:assert/strict');
  const menu=await page.evaluate(()=>{S.meta.site='luxury';S.money=1e9;renderRoutes();return [...document.querySelectorAll('[data-route]')].map(b=>({id:b.dataset.route,text:b.innerText,icon:b.querySelector('.route-icon')?.textContent}))});
  assert.deepEqual(menu.map(r=>r.id),['promotion','bus','train','plane'],'route menu has walk-ins plus three transport routes, without the unsupported subway');assert.match(menu[3].text,/贵宾车队/);assert.match(menu[3].text,/等旋转门降速/);assert.equal(menu[3].icon,'♛','vehicle routes use the branch-specific icon');
  const fare=await page.evaluate(()=>{S.meta.site='airport';S.meta.perks={};S.total=0;S.money=0;S.fee=0;S.rebirth=0;manualCranking=false;festivalTime=0;flingTimer=0;awardAdmission(1,{deadline:1});let onTime=S.money;S.total=0;awardAdmission(1,{deadline:0});return {onTime,late:S.money-onTime}});
- assert.equal(fare.onTime,1.5,'airport passenger meeting the boarding deadline pays 1.5x');assert.equal(fare.late,1,'expired boarding deadline removes the fare bonus');
+ assert.equal(fare.onTime,4.5,'airport passenger meeting the boarding deadline pays 1.5x the $3 base fare');assert.equal(fare.late,3,'expired boarding deadline removes the fare bonus');
  const luggage=await page.evaluate(()=>{flyingSuitcases=[];let p={x:-.5,y:.4,weight:1,suitcase:true,entrySide:1};startFlying(p,10);return {attached:p.suitcase,count:flyingSuitcases.length,entry:guestEntry(p)===ENTRY_RIGHT}});
  assert.equal(luggage.attached,false,'suitcase detaches when its owner is flung');assert.equal(luggage.count,1);assert(luggage.entry,'a flung passenger returns to the correct side');
  await page.evaluate(()=>localStorage.setItem(KEY,JSON.stringify({...S,routeRevision:0,subway:2,train:1,promotion:3})));
