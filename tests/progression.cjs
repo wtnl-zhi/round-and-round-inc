@@ -9,8 +9,8 @@ const assert=require('node:assert/strict');
  assert.equal(await page.evaluate(()=>S.meta.energy),7);assert.equal(await page.evaluate(()=>S.rebirth),7);assert.equal(await page.evaluate(()=>S.total),100000);
  await page.locator('[data-id=rebirth]').click();assert(await page.locator('#workshopModal').isVisible());
  await page.locator('#reopen').click();assert.equal(await page.evaluate(()=>S.meta.energy),26);assert.equal(await page.evaluate(()=>S.total),0);
- await page.locator('[data-perk=opening]').click();assert.equal(await page.evaluate(()=>S.meta.energy),24);assert.equal(await page.evaluate(()=>S.meta.perks.opening),1);
- await page.locator('#closeWorkshop').click();await page.reload();assert.equal(await page.evaluate(()=>S.meta.energy),24);assert.equal(await page.evaluate(()=>S.meta.perks.opening),1);
+ await page.locator('[data-perk=opening]').click();assert.equal(await page.evaluate(()=>S.meta.energy),16);assert.equal(await page.evaluate(()=>S.meta.perks.opening),1);
+ await page.locator('#closeWorkshop').click();await page.reload();assert.equal(await page.evaluate(()=>S.meta.energy),16);assert.equal(await page.evaluate(()=>S.meta.perks.opening),1);
  // Opening funds are paid only when a new run starts, not again on reload.
  await page.evaluate(()=>{S.total=1000;save();renderUI()});await page.locator('[data-id=rebirth]').click();await page.locator('#reopen').click();assert.equal(await page.evaluate(()=>S.money),50);await page.locator('#closeWorkshop').click();await page.reload();assert.equal(await page.evaluate(()=>S.money),50);
  // Finishing a branch grants one point, records the run and offers a selectable contract and site.
