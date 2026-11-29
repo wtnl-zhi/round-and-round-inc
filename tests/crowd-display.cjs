@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
  assert.equal(renderer.fallbackSprites,20000,'the non-WebGL fallback keeps a bounded crowd field');
  assert(renderer.walkerScales[0]>=1.29&&renderer.walkerScales[1]>=.84&&renderer.walkerScales[2]>=.38,'sparse queue pedestrians stay legible and blend into dense crowd rendering');
  assert.equal(renderer.walkFrames.length,4,'fallback pedestrians have four walk-cycle frames');assert(renderer.walkFrames.every(frame=>frame.dark>40&&frame.shadow>8),'each fallback frame contains a black silhouette and a soft ground shadow');assert(new Set(renderer.walkFrames.map(frame=>frame.hash)).size>1,'fallback pedestrian frames animate their stride');
- assert.equal(renderer.max,200000,'the crowd limit controls the rendered population');
+ assert.equal(renderer.max,200000,'the default crowd limit controls the rendered population');
  assert.equal(admittedSubmitted,renderer.gpu?1000000:20000,'the configured crowd limit is shared by the city flow and admitted visitors');
  assert.equal(maxSubmitted,renderer.gpu?1000000:20000,'a 1,000,000 limit caps all crowd streams together');
  assert.equal(defaultSubmitted,renderer.gpu?200000:20000,'the 200,000 default is a scene-wide budget, with a 20,000-person non-WebGL fallback');

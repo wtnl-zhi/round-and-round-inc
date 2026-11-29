@@ -6,10 +6,11 @@ const KEY = 'rounddoor-v2', HUMANITY = 8200000000;
 const GROUND_Y_SCALE=.85;
 const WALKWAY_SLOPE=.45, INITIAL_DOOR_ANGLE=Math.atan(WALKWAY_SLOPE);
 const SETTINGS_KEY='rounddoor-settings-v1';
-const crowdLimits=[60,120,180,300,480,800,1200,1500,2000,5000,10000,20000,100000,200000,500000,1000000];
+const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=10000;
 const settingDefaults={theme:'light',brightness:100,zoom:.7,projectionVersion:2,crowdLimit:200000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
+function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
 try{
  const saved=JSON.parse(localStorage.getItem(SETTINGS_KEY));
  if(saved&&typeof saved==='object'){
@@ -22,7 +23,7 @@ try{
    if((Number(saved.projectionVersion)||0)<2&&Math.abs(settings.zoom-1.4)<1e-9)settings.zoom=.7;
   }
   settings.projectionVersion=2;
-  if(crowdLimits.includes(saved.crowdLimit))settings.crowdLimit=saved.crowdLimit;
+  if(Number.isFinite(saved.crowdLimit))settings.crowdLimit=normalizeCrowdLimit(saved.crowdLimit);
   if(typeof saved.rotationAssist==='boolean')settings.rotationAssist=saved.rotationAssist;
   if(typeof saved.followLastGuest==='boolean')settings.followLastGuest=saved.followLastGuest;
   if(Number.isFinite(saved.musicVolume))settings.musicVolume=Math.max(0,Math.min(100,saved.musicVolume));
@@ -411,7 +412,7 @@ function applySettings(){
  $('#musicVolume').value=settings.musicVolume;$('#musicVolumeValue').textContent=settings.musicVolume+'%';updateMusicVolume();
  $('#sfxVolume').value=settings.sfxVolume;$('#sfxVolumeValue').textContent=settings.sfxVolume+'%';updateSfxVolume();
  $('#rotationAssist').checked=settings.rotationAssist;$('#followLastGuest').checked=settings.followLastGuest;
- $('#zoom').value=Math.round(settings.zoom*100);$('#zoomValue').textContent=Math.round(settings.zoom*100)+'%';$('#crowdLimit').value=String(settings.crowdLimit);
+ $('#zoom').value=Math.round(settings.zoom*100);$('#zoomValue').textContent=Math.round(settings.zoom*100)+'%';$('#crowdLimit').value=String(settings.crowdLimit);$('#crowdLimitValue').textContent=fmt(settings.crowdLimit);
  draw();
 }
 $('#settingsButton').onclick=()=>{$('#modal').classList.remove('open');$('#settingsModal').classList.add('open');applySettings()};
@@ -425,7 +426,7 @@ $('#sfxVolume').oninput=e=>{settings.sfxVolume=Math.max(0,Math.min(100,Number(e.
 $('#rotationAssist').onchange=e=>{settings.rotationAssist=e.target.checked;saveSettings()};
 $('#followLastGuest').onchange=e=>{settings.followLastGuest=e.target.checked;saveSettings()};
 $('#zoom').oninput=e=>{settings.zoom=Math.max(.6,Math.min(1.4,Number(e.target.value)/100));if(settings.zoom<=.6)unlockAchievement('birdsEyeView',true);saveSettings();applySettings()};
-$('#crowdLimit').onchange=e=>{let n=Number(e.target.value);if(crowdLimits.includes(n))settings.crowdLimit=n;saveSettings();applySettings()};
+$('#crowdLimit').oninput=e=>{$('#crowdLimitValue').textContent=fmt(Number(e.target.value))};$('#crowdLimit').onchange=e=>{settings.crowdLimit=normalizeCrowdLimit(e.target.value);saveSettings();applySettings()};
 document.addEventListener('pointerdown',unlockMusic,{once:true,capture:true});document.addEventListener('keydown',unlockMusic,{once:true,capture:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&musicUnlocked&&audioContext?.state==='suspended')audioContext.resume().catch(()=>{})});
 $('#reset').onclick=()=>{if(confirm('确定清除所有进度并重新开始？')){localStorage.removeItem(KEY);location.reload()}};
