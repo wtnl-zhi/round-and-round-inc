@@ -91,13 +91,13 @@ uint hash(uint n){n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;retur
 float random01(uint n){return float(hash(n))/4294967295.0;}
 void main(){
  uint id=uint(gl_InstanceID)+u_seed;float u=random01(id*2u+1u),v=random01(id*2u+2u),phase=random01(id+17000u)*6.2831853;
- float flow=fract(u+u_directionSign*u_time*.0125);
+ float flow=pow(fract(u+u_directionSign*u_time*.0125),1.35);
  float edge=.5+.28*sin(flow*12.56+1.2)+.12*sin(flow*31.4+2.4);
  float bend=.5+.38*sin(flow*8.8+3.2)+.12*cos(flow*22.0+1.8);
  float lane=(id&1u)==0u?-1.0:1.0;
  float along=flow*u_length;
  float laneScale=clamp(u_length/3.55,0.12,1.0),split=min(1.0,min(flow*10.0,(1.0-flow)*3.0));
- float side=(lane*flow*(.5+edge*.24)+(v-.5)*flow*.24+(bend-.5)*flow*.14+sin(flow*8.4+phase)*.02*flow)*laneScale*split;
+ float side=(lane*flow*(1.2+edge*.35)+(v-.5)*flow*.8+(bend-.5)*flow*.35+sin(flow*8.4+phase)*.06*flow)*laneScale*split;
  vec2 ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)});
  vec2 clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
@@ -797,11 +797,12 @@ function drawCrowdSprite(x,y,scale,phase){
  let sprite=crowdSprites[Math.floor((time*7+phase)/(Math.PI/2))&3],w=6.5*scale,h=14.5*scale;ctx.drawImage(sprite,x-w/2,y-h+2*scale,w,h);
 }
 function crowdWalkerScale(flow,population){let density=Math.max(.38,1.3-Math.max(0,population-120)*.0076666667);return Math.max(.32,density*(1-Math.max(0,Math.min(1,flow))*.35))}
-const crowdFieldProfiles=Array.from({length:3},(_,profile)=>Array.from({length:9},(_,i)=>crowdNoise(83000+profile*1009+i*2)));
-function crowdFieldWave(flow,profile){let p=Math.max(0,Math.min(1,flow))*8,i=Math.min(7,Math.floor(p)),t=p-i;t=t*t*(3-2*t);let v=crowdFieldProfiles[profile];return v[i]+(v[i+1]-v[i])*t}
+// Keep the CPU visitor path identical to the WebGL crowd shader so a visible
+// stream and the physical people walking through it follow the same curve.
+function crowdFieldWave(flow,profile){return profile===0?.5+.28*Math.sin(flow*12.56+1.2)+.12*Math.sin(flow*31.4+2.4):.5+.38*Math.sin(flow*8.8+3.2)+.12*Math.cos(flow*22+1.8)}
 function crowdPathPoint(direction,progress,lane,phase,spread=.5,length=3.55){
  let flow=Math.max(0,Math.min(1,progress)),edge=crowdFieldWave(flow,0),bend=crowdFieldWave(flow,1),along=flow*length,laneScale=Math.min(1,Math.max(.12,length/3.55)),split=Math.min(1,flow*10,(1-flow)*3);
- let side=(lane*flow*(.5+edge*.24)+(spread-.5)*flow*.24+(bend-.5)*flow*.14+Math.sin(flow*8.4+phase)*.02*flow)*laneScale*split;
+ let side=(lane*flow*(1.2+edge*.35)+(spread-.5)*flow*.8+(bend-.5)*flow*.35+Math.sin(flow*8.4+phase)*.06*flow)*laneScale*split;
  return {x:direction.x*along+direction.y*side,y:direction.y*along-direction.x*side};
 }
 function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length){
@@ -810,7 +811,7 @@ function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length){
 }
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55){
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
-  let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*2.8+(outward?1:-1)*time*.06+4800)%2.8)/2.8;
+  let p=distantCrowd[(i+offset)%distantCrowd.length],rawFlow=((p.u*2.8+(outward?1:-1)*time*.06+4800)%2.8)/2.8,flow=Math.pow(rawFlow,1.35);
   let lane=((i+offset)&1)?1:-1,point=crowdPathPoint(direction,flow,lane,p.phase,p.v,length),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,crowdWalkerScale(flow,count),0,time*7+p.phase);
  }
@@ -820,7 +821,7 @@ function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0,length=
  if(count<=240){crowdPointCount+=count;drawSmallCrowdFlow(x,y,r,direction,count,outward,offset,length);return}
  crowdPointCount+=count;
  for(let i=0;i<count;i++){
-  let p=distantCrowd[(i+offset)%distantCrowd.length],flow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8;
+  let p=distantCrowd[(i+offset)%distantCrowd.length],rawFlow=((p.u*4.8+(outward?1:-1)*time*.06+4800)%4.8)/4.8,flow=Math.pow(rawFlow,1.35);
   let lane=((i+offset)&1)?1:-1,point=crowdPathPoint(direction,flow,lane,p.phase,p.v,length),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-32&&py<innerHeight+32){let size=(.88+p.phase/6.28*.24)*(1-flow*.38);drawCrowdSprite(px,py,size,p.phase)}
  }
