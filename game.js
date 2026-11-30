@@ -264,6 +264,8 @@ function upgradeUnlocked(id){
  if(id==='research')return perk('flowLab');
  return false;
 }
+function upgradeMaxLevel(id){if(id==='blade')return 9;if(id==='group')return groupAdmissionCap();return Infinity}
+function upgradeMaxed(id){let max=upgradeMaxLevel(id);return Number.isFinite(max)&&S[id]>=max}
 function upgradeVisible(id){return ['promotion','gear','flywheel','auto','door','blade'].includes(id)||upgradeUnlocked(id)}
 const toolbarIcons={
  promotion:'<svg class="upgrade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l9 5V5l-9 5H3zM7 14l2 6h3l-2-6M19 9c1.4 1 1.4 5 0 6"/></svg>',
@@ -298,7 +300,7 @@ function upgradeEffect(id,level=S[id]){
  if(id==='research')return '研究收入 '+(1+Math.min(2,level*.12)).toFixed(2)+'×';
  return '等级 '+level;
 }
-function upgradeEffectPreview(id,level=S[id]){return upgradeEffect(id,level)+' → '+upgradeEffect(id,level+1)}
+function upgradeEffectPreview(id,level=S[id]){let max=upgradeMaxLevel(id);return Number.isFinite(max)&&level>=max?upgradeEffect(id,level)+' · Max':upgradeEffect(id,level)+' → '+upgradeEffect(id,Math.min(level+1,max))}
 
 function save(){S.deliveryLoads=deliveryLoads.filter(load=>!load.done);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}}
 function earnMoney(amount){if(!(amount>0))return;playTillChime(amount);S.money+=amount;S.meta.totalEarned=(S.meta.totalEarned||0)+amount;checkGameAchievements(true)}
@@ -326,11 +328,11 @@ function renderUI(){
  let visitorStatus=toolbar.querySelector('.visitor-status');
  if(!visitorStatus){visitorStatus=document.createElement('span');visitorStatus.className='visitor-status';visitorStatus.textContent='需要访客';visitorStatus.setAttribute('aria-live','polite');toolbar.append(visitorStatus)}
  for(let u of visibleUpgrades){
-  const b=toolbar.querySelector(`[data-id="${u.id}"]`),reb=u.id==='rebirth',routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(),groupMax=u.id==='group'&&S.group>=groupAdmissionCap(),c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u),can=upgradeUnlocked(u.id)&&!groupMax;
+  const b=toolbar.querySelector(`[data-id="${u.id}"]`),reb=u.id==='rebirth',routeMenu=u.id==='promotion'&&S.promotion>=routePromotionLevel(),maxed=upgradeMaxed(u.id),c=reb?Math.floor(Math.sqrt(S.total/1000)):price(u),can=upgradeUnlocked(u.id)&&!maxed;
   const badge=b.parentElement.querySelector('.new-badge');badge.hidden=S[u.id]>0||['promotion','gear','auto','rebirth'].includes(u.id);
   const skipped=perk('adminTeam')&&(S.meta.adminSkips||[]).includes(u.id),description=u.id==='blade'?'叶片：'+bladeShapeName():u.desc;
   b.disabled=!can;b.className=skipped?'admin-skipped':'';b.title=`${description} · ${upgradeEffectPreview(u.id)}${skipped?' · 行政团队已跳过':''}`;b.setAttribute('aria-label',u.name);
-  b.parentElement.querySelector('.cost').textContent=groupMax?'Max':reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c));
+  b.parentElement.querySelector('.cost').textContent=maxed?'Max':reb?'◉ +'+c:(routeMenu?'路线':'◉ '+fmt(c));
  }
  let active=[];if(rushTime>0)active.push('客流高峰 '+Math.ceil(rushTime)+'秒');if(expansionTime>0)active.push('扩建庆典 +60% 来客 '+Math.ceil(expansionTime)+'秒');if(festivalTime>0)active.push('节庆票价 +50% '+Math.ceil(festivalTime)+'秒');if(repairTime>0)active.push('维修机器人 +50% 自动驱动 '+Math.ceil(repairTime)+'秒');
  if(S.gulpTime>0)active.push('吸客 '+Math.ceil(S.gulpTime)+'秒');
@@ -346,8 +348,7 @@ function renderUI(){
  $('#combo').style.display=flingTimer>0?'block':'none'; $('#combo').innerHTML='甩飞 × '+fmt(fling)+' <small>+'+Math.round(comboBonus()*100)+'%</small>';
 }
 function buy(id){
- let u=upgrades.find(a=>a.id===id); if(!u||!upgradeUnlocked(id))return;
- if(id==='group'&&S.group>=groupAdmissionCap())return;
+ let u=upgrades.find(a=>a.id===id); if(!u||!upgradeUnlocked(id)||upgradeMaxed(id))return;
  if(id==='promotion' && S.promotion>=routePromotionLevel()){openRoutes();return}
  if(id==='rebirth'){if(S.ended||S.meta.reopens>0||S.rebirth>0)openWorkshop();return}else{
   let c=price(u); if(S.money<c)return;let previousStage=buildingStage(),previousEffect=upgradeEffect(id);S.money-=c; S[id]++;S.upgradesBought++;countUpgrade();
@@ -361,7 +362,7 @@ function buy(id){
 function clearBulkBuy(){clearTimeout(bulkDelay);clearInterval(bulkInterval);bulkDelay=0;bulkInterval=0;if(bulkRepeat)setTimeout(()=>bulkRepeat=false,0)}
 addEventListener('pointerup',clearBulkBuy);addEventListener('pointercancel',clearBulkBuy);addEventListener('blur',clearBulkBuy);
 function buyCheapest(){
- let candidates=upgrades.filter(u=>upgradeUnlocked(u.id)&&u.id!=='rebirth'&&u.id!=='research'&&!(u.id==='promotion'&&S.promotion>=routePromotionLevel())&&!(S.meta.adminSkips||[]).includes(u.id)).map(u=>({u,c:price(u)})).filter(v=>S.money>=v.c).sort((a,b)=>a.c-b.c);
+ let candidates=upgrades.filter(u=>upgradeUnlocked(u.id)&&!upgradeMaxed(u.id)&&u.id!=='rebirth'&&u.id!=='research'&&!(u.id==='promotion'&&S.promotion>=routePromotionLevel())&&!(S.meta.adminSkips||[]).includes(u.id)).map(u=>({u,c:price(u)})).filter(v=>S.money>=v.c).sort((a,b)=>a.c-b.c);
  if(candidates.length){buy(candidates[0].u.id);say('行政团队：已购买 '+candidates[0].u.name)}else say('行政团队：目前没有可购买的升级');
 }
 function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;crowdCanvas.width=innerWidth*d;crowdCanvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);if(crowdRenderer){crowdRenderer.gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);crowdRenderer.gl.useProgram(crowdRenderer.program)}}
