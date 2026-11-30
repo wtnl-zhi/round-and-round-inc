@@ -813,32 +813,26 @@ function renderCollection(){
 }
 recordBuildingCollection();recordBladeCollection();
 function drawHub(x,y,r,count){
- if(S.blade===0){
+ let opening=S.blade===0;
+ if(opening){
   // The opening rotor already has the radial bearing and spokes seen in the
   // first gameplay frames; its narrow spindle drops toward the near side.
   let half=r*.045,depth=r*.22;
   ctx.beginPath();ctx.moveTo(x-half,y-1);ctx.lineTo(x-half,y+depth);ctx.quadraticCurveTo(x,y+depth+half*.2,x+half,y+depth);ctx.lineTo(x+half,y-1);ctx.closePath();ctx.fillStyle='#e9e9e9';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=1.4;ctx.stroke();
   line(x+half*.45,y+1,x+half*.45,y+depth-1,1,'#aaa');
   ellipse(x,y+depth,half,half*.3,'#ddd','#111',1.1);
-  let outer=r*.25,inner=r*.195,hub=r*.07;
-  ctx.save();ctx.translate(x,y);ctx.scale(1,GROUND_Y_SCALE);
-  ctx.beginPath();ctx.arc(0,0,outer,0,Math.PI*2);ctx.arc(0,0,inner,0,Math.PI*2,true);ctx.fillStyle='#fff';ctx.fill('evenodd');
-  ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.beginPath();ctx.arc(0,0,outer,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(0,0,inner,0,Math.PI*2);ctx.stroke();
-  for(let i=0;i<8;i++){let a=i*Math.PI/4,ux=Math.cos(a),uy=Math.sin(a);ctx.beginPath();ctx.moveTo(ux*hub*.88,uy*hub*.88);ctx.lineTo(ux*inner*.9,uy*inner*.9);ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.stroke();ctx.beginPath();ctx.moveTo(ux*hub*.95,uy*hub*.95);ctx.lineTo(ux*inner*.9,uy*inner*.9);ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,r*.006);ctx.stroke()}
-  for(let i=0;i<count;i++){let a=angle+i*Math.PI*2/count;ctx.save();ctx.rotate(a);ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(outer*.92,-r*.018,r*.045,r*.036,r*.007);ctx.fill();ctx.restore()}
-  ctx.beginPath();ctx.arc(0,0,hub,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.stroke();
-  ctx.beginPath();ctx.arc(0,0,r*.034,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1,r*.008);ctx.stroke();
-  ctx.restore();
-  return;
  }
- ellipse(x,y,r*.21,r*.21*GROUND_Y_SCALE,'#eee','#111',3);
- ellipse(x,y,r*.15,r*.15*GROUND_Y_SCALE,'#fff','#111',2);
- for(let i=0;i<count;i++){
-  let a=angle+i*Math.PI*2/count;
-  line(x+Math.cos(a)*r*.055,y+Math.sin(a)*r*.055*GROUND_Y_SCALE,x+Math.cos(a)*r*.15,y+Math.sin(a)*r*.15*GROUND_Y_SCALE,Math.max(2,r*.012),'#111');
- }
- ellipse(x,y,r*.06,r*.06*GROUND_Y_SCALE,'#111','#111',1.5);
- ellipse(x,y,r*.024,r*.024*GROUND_Y_SCALE,'#fff','#111',1.4);
+ // The crank wheel stays the same size and keeps its eight spokes when the
+ // door blades change; only the four opening blade grips are replaced.
+ let outer=r*.25,inner=r*.195,hub=r*.07;
+ ctx.save();ctx.translate(x,y);ctx.scale(1,GROUND_Y_SCALE);
+ ctx.beginPath();ctx.arc(0,0,outer,0,Math.PI*2);ctx.arc(0,0,inner,0,Math.PI*2,true);ctx.fillStyle='#fff';ctx.fill('evenodd');
+ ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.beginPath();ctx.arc(0,0,outer,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(0,0,inner,0,Math.PI*2);ctx.stroke();
+ for(let i=0;i<8;i++){let a=i*Math.PI/4,ux=Math.cos(a),uy=Math.sin(a);ctx.beginPath();ctx.moveTo(ux*hub*.88,uy*hub*.88);ctx.lineTo(ux*inner*.9,uy*inner*.9);ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.stroke();ctx.beginPath();ctx.moveTo(ux*hub*.95,uy*hub*.95);ctx.lineTo(ux*inner*.9,uy*inner*.9);ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,r*.006);ctx.stroke()}
+ if(opening)for(let i=0;i<count;i++){let a=angle+i*Math.PI*2/count;ctx.save();ctx.rotate(a);ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(outer*.92,-r*.018,r*.045,r*.036,r*.007);ctx.fill();ctx.restore()}
+ ctx.beginPath();ctx.arc(0,0,hub,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1.5,r*.012);ctx.stroke();
+ ctx.beginPath();ctx.arc(0,0,r*.034,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1,r*.008);ctx.stroke();
+ ctx.restore();
 }
 function drawCrankWheel(x,y,r,a){
  // The crank wheel sits over the axle while the player is turning it. Its
