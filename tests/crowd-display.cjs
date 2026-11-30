@@ -23,5 +23,5 @@ const assert=require('node:assert/strict');
  assert.notDeepEqual(waiting,admitted,'the two populations occupy opposite sides of the door');
  assert.notDeepEqual(both,empty,'waiting and served crowds are rendered together');
  assert.notDeepEqual(defaultDensity,lowDensity,'the default renders a denser crowd than the low-load setting');
- assert.deepEqual(errors,[]);await browser.close();console.log('PASS: animated crowd silhouettes, density settings and connected entrance queue');
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS: animated crowd silhouettes, density settings, and separate front and rear routes');
 })().catch(e=>{console.error(e);process.exit(1)});

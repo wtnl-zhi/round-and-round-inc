@@ -9,7 +9,7 @@ const SETTINGS_KEY='rounddoor-settings-v1';
 const CROWD_LIMIT_MIN=50000,CROWD_LIMIT_MAX=1000000,CROWD_LIMIT_STEP=5000;
 const PHYSICAL_CROWD_CAP=50000,CROWD_HANDOFF_QUEUE_SIZE=12;
 const OFFSCREEN_VISITOR_SLEEP_SECONDS=.06,OFFSCREEN_VISITOR_MARGIN=112;
-const CROWD_HANDOFF_LOCAL_PROGRESS=.12,CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_QUEUE_FRONT_END=.42,CROWD_QUEUE_REAR_START=.68,CROWD_QUEUE_ARC_SEGMENTS=24,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
+const CROWD_HANDOFF_LOCAL_PROGRESS=.12,CROWD_HANDOFF_PROGRESS=.12,CROWD_MAIN_PATH_LENGTH=3.55,CROWD_REAR_PATH_LENGTH=7.1,CROWD_PATH_WIDTH=1.55,CROWD_STREAM_RATE=.52,CROWD_EXIT_RATE=.25;
 const settingDefaults={theme:'light',brightness:100,zoom:.95,projectionVersion:3,crowdLimit:50000,rotationAssist:true,followLastGuest:true,musicVolume:28,sfxVolume:65};
 let settings={...settingDefaults};
 function normalizeCrowdLimit(value){return Math.round(Math.max(CROWD_LIMIT_MIN,Math.min(CROWD_LIMIT_MAX,Number(value)||CROWD_LIMIT_MIN))/CROWD_LIMIT_STEP)*CROWD_LIMIT_STEP}
@@ -90,13 +90,13 @@ function makeCrowdRenderer(){
  const vertex=`#version 300 es
 precision highp float;precision highp int;
 uniform vec2 u_resolution;uniform vec2 u_center;uniform vec2 u_direction;
-uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;uniform float u_queueRoute;uniform float u_rearBaseY;uniform float u_queueFrontEnd;uniform float u_queueRearStart;uniform float u_queueHandoff;uniform float u_queueArcMap[25];
+uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;uniform float u_queueRoute;uniform float u_rearBaseY;uniform float u_queueHandoff;
 uniform uint u_seed;uniform uint u_identitySalt;uniform float u_convergeAtFar;out float v_tone;
 uint hash(uint n){n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;return n;}
 float random01(uint n){return float(hash(n))/4294967295.0;}
 vec2 queueFrontPoint(float flow,float lane,float spread,float phase){
- float edge=.5+.28*sin(flow*12.56+1.2)+.12*sin(flow*31.4+2.4),bend=.5+.38*sin(flow*8.8+3.2)+.12*cos(flow*22.0+1.8),along=flow*u_length,split=min(1.0,flow*10.0);
- float side=(lane*flow*(1.2+edge*.35)+(spread-.5)*flow*.8+(bend-.5)*flow*.35+sin(flow*8.4+phase)*.06*flow)*clamp(u_length/3.55,.12,1.0)*split*${CROWD_PATH_WIDTH.toFixed(2)};
+ float progress=clamp(flow,0.0,1.0),edge=.5+.28*sin(progress*12.56+1.2)+.12*sin(progress*31.4+2.4),bend=.5+.38*sin(progress*8.8+3.2)+.12*cos(progress*22.0+1.8),along=max(0.0,flow)*u_length,split=min(1.0,progress*10.0);
+ float side=(lane*progress*(1.2+edge*.35)+(spread-.5)*progress*.8+(bend-.5)*progress*.35+sin(progress*8.4+phase)*.06*progress)*clamp(u_length/3.55,.12,1.0)*split*${CROWD_PATH_WIDTH.toFixed(2)};
  return vec2(u_direction.x*.88+u_direction.x*along+u_direction.y*side,u_direction.y*.88+u_direction.y*along-u_direction.x*side);
 }
 vec2 queueRearPoint(float flow,float lane,float spread,float phase){
@@ -108,7 +108,7 @@ void main(){
  float streamRate=u_directionSign>0.0?${CROWD_EXIT_RATE.toFixed(2)}:${CROWD_STREAM_RATE.toFixed(2)};
  float flow;
  if(u_ordered>0.5)flow=u_queueHandoff+(1.0-u_queueHandoff)*max(0.0,u_orderBase+float(gl_InstanceID)*u_orderSpacing);
- else{flow=fract(u+u_directionSign*u_time*streamRate);if(u_directionSign<0.0)flow=mix(${CROWD_HANDOFF_PROGRESS.toFixed(2)},1.0,flow);}
+ else{flow=fract(u+u_directionSign*u_time*streamRate);if(u_directionSign<0.0&&u_backgroundRoute<0.5)flow=mix(${CROWD_HANDOFF_PROGRESS.toFixed(2)},1.0,flow);}
  float pathFlow=clamp(flow,0.0,1.0);
  float edge=.5+.28*sin(pathFlow*12.56+1.2)+.12*sin(pathFlow*31.4+2.4);
  float bend=.5+.38*sin(pathFlow*8.8+3.2)+.12*cos(pathFlow*22.0+1.8);
@@ -123,13 +123,7 @@ void main(){
   float rearY=u_rearBaseY-.18*sin(pathFlow*3.14159265)+(v-.5)*.32+lane*.035+sin(pathFlow*6.2831853+phase)*.04;
   ground=vec2((pathFlow-.5)*u_length,rearY);
  }else if(u_queueRoute>0.5){
-  if(pathFlow<=u_queueFrontEnd){float frontFlow=pathFlow/max(u_queueFrontEnd,0.000001)*${CROWD_QUEUE_FRONT_END.toFixed(2)};ground=queueFrontPoint(frontFlow,lane,v,phase);}
-  else if(pathFlow<u_queueRearStart){
-   vec2 p0=queueFrontPoint(${CROWD_QUEUE_FRONT_END.toFixed(2)},lane,v,phase),p3=queueRearPoint(0.0,lane,v,phase),p1=p0+u_direction*.45,p2=p3;
-   float target=(flow-u_queueFrontEnd)/max(u_queueRearStart-u_queueFrontEnd,0.000001),t=1.0;
-   for(int i=0;i<${CROWD_QUEUE_ARC_SEGMENTS};i++){float lo=u_queueArcMap[i],hi=u_queueArcMap[i+1];if(target<=hi){t=(float(i)+(target-lo)/max(hi-lo,0.000001))/${CROWD_QUEUE_ARC_SEGMENTS.toFixed(1)};break;}}
-   float oneMinusT=1.0-t;ground=oneMinusT*oneMinusT*oneMinusT*p0+3.0*oneMinusT*oneMinusT*t*p1+3.0*oneMinusT*t*t*p2+t*t*t*p3;
-  }else ground=queueRearPoint((max(0.0,flow)-u_queueRearStart)/max(1.0-u_queueRearStart,0.000001),lane,v,phase);
+  ground=queueFrontPoint(flow,lane,v,phase);
  }else ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)});
  vec2 clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
@@ -153,9 +147,8 @@ void main(){
  const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);return null}
  gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
- const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_identitySalt','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute','u_queueRoute','u_rearBaseY','u_queueFrontEnd','u_queueRearStart','u_queueHandoff'];
+ const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_identitySalt','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute','u_queueRoute','u_rearBaseY','u_queueHandoff'];
  const uniforms=Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));
- uniforms.u_queueArcMap=gl.getUniformLocation(program,'u_queueArcMap[0]');
  return {gl,program,uniforms,version:2};
 }
 function makeCrowdRendererWebGL1(){
@@ -163,15 +156,15 @@ function makeCrowdRendererWebGL1(){
  const debug=gl.getExtension('WEBGL_debug_renderer_info'),renderer=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'';if(/swiftshader|llvmpipe|softpipe/i.test(renderer))return null;
  const vertex=`precision highp float;
 attribute float a_index;uniform vec2 u_resolution;uniform vec2 u_center;uniform vec2 u_direction;
-uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;uniform float u_queueRoute;uniform float u_rearBaseY;uniform float u_queueFrontEnd;uniform float u_queueRearStart;uniform float u_queueHandoff;uniform float u_queueArcMap[25];uniform float u_seed;uniform float u_identitySalt;uniform float u_convergeAtFar;varying float v_tone;
+uniform float u_radius;uniform float u_time;uniform float u_directionSign;uniform float u_length;uniform float u_size;uniform float u_ordered;uniform float u_orderSpacing;uniform float u_orderBase;uniform float u_backgroundRoute;uniform float u_exitRoute;uniform float u_queueRoute;uniform float u_rearBaseY;uniform float u_queueHandoff;uniform float u_seed;uniform float u_identitySalt;uniform float u_convergeAtFar;varying float v_tone;
 float random01(float n){return fract(sin(n*12.9898+u_seed*78.233)*43758.5453);}
-vec2 queueFrontPoint(float flow,float lane,float spread,float phase){float edge=.5+.28*sin(flow*12.56+1.2)+.12*sin(flow*31.4+2.4),bend=.5+.38*sin(flow*8.8+3.2)+.12*cos(flow*22.0+1.8),along=flow*u_length,split=min(1.0,flow*10.0),side=(lane*flow*(1.2+edge*.35)+(spread-.5)*flow*.8+(bend-.5)*flow*.35+sin(flow*8.4+phase)*.06*flow)*clamp(u_length/3.55,.12,1.0)*split*${CROWD_PATH_WIDTH.toFixed(2)};return vec2(u_direction.x*.88+u_direction.x*along+u_direction.y*side,u_direction.y*.88+u_direction.y*along-u_direction.x*side);}
+vec2 queueFrontPoint(float flow,float lane,float spread,float phase){float progress=clamp(flow,0.0,1.0),edge=.5+.28*sin(progress*12.56+1.2)+.12*sin(progress*31.4+2.4),bend=.5+.38*sin(progress*8.8+3.2)+.12*cos(progress*22.0+1.8),along=max(0.0,flow)*u_length,split=min(1.0,progress*10.0),side=(lane*progress*(1.2+edge*.35)+(spread-.5)*progress*.8+(bend-.5)*progress*.35+sin(progress*8.4+phase)*.06*progress)*clamp(u_length/3.55,.12,1.0)*split*${CROWD_PATH_WIDTH.toFixed(2)};return vec2(u_direction.x*.88+u_direction.x*along+u_direction.y*side,u_direction.y*.88+u_direction.y*along-u_direction.x*side);}
 vec2 queueRearPoint(float flow,float lane,float spread,float phase){float rearY=u_rearBaseY-.18*sin(flow*3.14159265)+(spread-.5)*.32+lane*.035+sin(flow*6.2831853+phase)*.04;return vec2((flow-.5)*${CROWD_REAR_PATH_LENGTH.toFixed(2)},rearY);}
 void main(){
  float id=a_index+u_seed,u=random01(id*2.0+1.0+u_identitySalt),v=random01(id*2.0+2.0+u_identitySalt),phase=random01(id+17000.0+u_identitySalt)*6.2831853;
  float streamRate=u_directionSign>0.0?${CROWD_EXIT_RATE.toFixed(2)}:${CROWD_STREAM_RATE.toFixed(2)},flow;
  if(u_ordered>0.5)flow=u_queueHandoff+(1.0-u_queueHandoff)*max(0.0,u_orderBase+a_index*u_orderSpacing);
- else{flow=fract(u+u_directionSign*u_time*streamRate);if(u_directionSign<0.0)flow=mix(${CROWD_HANDOFF_PROGRESS.toFixed(2)},1.0,flow);}
+ else{flow=fract(u+u_directionSign*u_time*streamRate);if(u_directionSign<0.0&&u_backgroundRoute<0.5)flow=mix(${CROWD_HANDOFF_PROGRESS.toFixed(2)},1.0,flow);}
  float pathFlow=clamp(flow,0.0,1.0),edge=.5+.28*sin(pathFlow*12.56+1.2)+.12*sin(pathFlow*31.4+2.4),bend=.5+.38*sin(pathFlow*8.8+3.2)+.12*cos(pathFlow*22.0+1.8),lane=u_backgroundRoute>0.5?(u<.5?-1.0:1.0):(mod(id,2.0)<1.0?-1.0:1.0);
  float along=max(0.0,flow)*u_length,laneScale=clamp(u_length/3.55,.12,1.0),farSplit=mix(1.0,(1.0-pathFlow)*3.0,u_convergeAtFar),split=min(1.0,min(pathFlow*10.0,farSplit));
  float side=(lane*pathFlow*(1.2+edge*.35)+(v-.5)*pathFlow*.8+(bend-.5)*pathFlow*.35+sin(pathFlow*8.4+phase)*.06*pathFlow)*laneScale*split*${CROWD_PATH_WIDTH.toFixed(2)};
@@ -179,13 +172,7 @@ void main(){
  if(u_exitRoute>0.5)ground=vec2(.51+pathFlow*u_length,-.8833459+lane*.035+(v-.5)*.03+sin(pathFlow*6.2831853+phase)*.015);
  else if(u_backgroundRoute>0.5){float rearY=u_rearBaseY-.18*sin(pathFlow*3.14159265)+(v-.5)*.32+lane*.035+sin(pathFlow*6.2831853+phase)*.04;ground=vec2((pathFlow-.5)*u_length,rearY);}
  else if(u_queueRoute>0.5){
-  if(pathFlow<=u_queueFrontEnd){float frontFlow=pathFlow/max(u_queueFrontEnd,0.000001)*${CROWD_QUEUE_FRONT_END.toFixed(2)};ground=queueFrontPoint(frontFlow,lane,v,phase);}
-  else if(pathFlow<u_queueRearStart){
-   vec2 p0=queueFrontPoint(${CROWD_QUEUE_FRONT_END.toFixed(2)},lane,v,phase),p3=queueRearPoint(0.0,lane,v,phase),p1=p0+u_direction*.45,p2=p3;
-   float target=(flow-u_queueFrontEnd)/max(u_queueRearStart-u_queueFrontEnd,0.000001),t=1.0;
-   for(int i=0;i<${CROWD_QUEUE_ARC_SEGMENTS};i++){float lo=u_queueArcMap[i],hi=u_queueArcMap[i+1];if(target<=hi){t=(float(i)+(target-lo)/max(hi-lo,0.000001))/${CROWD_QUEUE_ARC_SEGMENTS.toFixed(1)};break;}}
-   float oneMinusT=1.0-t;ground=oneMinusT*oneMinusT*oneMinusT*p0+3.0*oneMinusT*oneMinusT*t*p1+3.0*oneMinusT*t*t*p2+t*t*t*p3;
-  }else ground=queueRearPoint((max(0.0,flow)-u_queueRearStart)/max(1.0-u_queueRearStart,0.000001),lane,v,phase);
+  ground=queueFrontPoint(flow,lane,v,phase);
  }
  else ground=vec2(u_direction.x*along+u_direction.y*side,u_direction.y*along-u_direction.x*side);
  vec2 point=u_center+vec2(ground.x*u_radius,ground.y*u_radius*${GROUND_Y_SCALE.toFixed(2)}),clip=vec2(point.x/u_resolution.x*2.0-1.0,1.0-point.y/u_resolution.y*2.0);
@@ -199,8 +186,8 @@ void main(){vec2 p=vec2(gl_PointCoord.x,1.0-gl_PointCoord.y);bool head=dot((p-ve
  const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);return null}
  const indices=new Float32Array(CROWD_LIMIT_MAX);for(let i=0;i<indices.length;i++)indices[i]=i;const indexBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ARRAY_BUFFER,indices,gl.STATIC_DRAW);
  const indexAttribute=gl.getAttribLocation(program,'a_index');gl.enableVertexAttribArray(indexAttribute);gl.vertexAttribPointer(indexAttribute,1,gl.FLOAT,false,0,0);gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
- const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_identitySalt','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute','u_queueRoute','u_rearBaseY','u_queueFrontEnd','u_queueRearStart','u_queueHandoff'];
- const uniforms=Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));uniforms.u_queueArcMap=gl.getUniformLocation(program,'u_queueArcMap[0]');return {gl,program,uniforms,version:1,indexBuffer,indexAttribute};
+ const names=['u_resolution','u_center','u_direction','u_radius','u_time','u_directionSign','u_length','u_size','u_seed','u_identitySalt','u_convergeAtFar','u_ordered','u_orderSpacing','u_orderBase','u_backgroundRoute','u_exitRoute','u_queueRoute','u_rearBaseY','u_queueHandoff'];
+ const uniforms=Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));return {gl,program,uniforms,version:1,indexBuffer,indexAttribute};
 }
 crowdRenderer=makeCrowdRenderer()||makeCrowdRendererWebGL1();
 crowdCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();crowdRenderer=null});
@@ -899,16 +886,9 @@ function crowdGiant(id){return S.meta.branch>=2&&crowdNoise(id+47000)<.008*(perk
 function crowdMainSpawnRate(){return (3+S.door*.5)*(1+perk('capacity')*.2)*(S.gulpTime>0?3:1)}
 function crowdMainGroupSize(){return Math.pow(2,Math.min(S.group,20))*Math.max(1,Math.floor(Math.pow(10000,perk('groupAdmission')/3)))}
 let crowdMainQueueMetricsCache=null;
-function crowdQueueConnectorPoint(t,lane,phase,spread=.5,rearY=crowdRearBaseY()){
- let p0=crowdVisitorPoint(ENTRY,ENTRY,CROWD_QUEUE_FRONT_END,lane,phase,spread,CROWD_MAIN_PATH_LENGTH),p3=crowdRearPathPoint(0,lane,phase,spread,CROWD_REAR_PATH_LENGTH,rearY),p1={x:p0.x+ENTRY.x*.45,y:p0.y+ENTRY.y*.45},oneMinus=1-t;
- return {x:oneMinus**3*p0.x+3*oneMinus*oneMinus*t*p1.x+3*oneMinus*t*t*p3.x+t**3*p3.x,y:oneMinus**3*p0.y+3*oneMinus*oneMinus*t*p1.y+3*oneMinus*t*t*p3.y+t**3*p3.y};
-}
 function crowdMainQueueMetrics(){
  let rearY=crowdRearBaseY();if(crowdMainQueueMetricsCache&&Math.abs(crowdMainQueueMetricsCache.rearY-rearY)<1e-9)return crowdMainQueueMetricsCache;
- let start=crowdVisitorPoint(ENTRY,ENTRY,0,0,0,.5,CROWD_MAIN_PATH_LENGTH),front=crowdVisitorPoint(ENTRY,ENTRY,CROWD_QUEUE_FRONT_END,0,0,.5,CROWD_MAIN_PATH_LENGTH),handoff=crowdVisitorPoint(ENTRY,ENTRY,CROWD_HANDOFF_LOCAL_PROGRESS,0,0,.5,CROWD_MAIN_PATH_LENGTH),frontLength=Math.hypot(front.x-start.x,front.y-start.y),handoffLength=Math.hypot(handoff.x-start.x,handoff.y-start.y),arc=[0],previous=crowdQueueConnectorPoint(0,0,0,.5,rearY),curveLength=0;
- for(let i=1;i<=CROWD_QUEUE_ARC_SEGMENTS;i++){let point=crowdQueueConnectorPoint(i/CROWD_QUEUE_ARC_SEGMENTS,0,0,.5,rearY);curveLength+=Math.hypot(point.x-previous.x,point.y-previous.y);arc.push(curveLength);previous=point}
- let totalLength=frontLength+curveLength+CROWD_REAR_PATH_LENGTH;for(let i=0;i<arc.length;i++)arc[i]=curveLength?arc[i]/curveLength:i/CROWD_QUEUE_ARC_SEGMENTS;
- crowdMainQueueMetricsCache={rearY,frontLength,curveLength,totalLength,frontProgress:frontLength/totalLength,rearProgress:(frontLength+curveLength)/totalLength,handoffProgress:handoffLength/totalLength,arcMap:arc,arcMapFloat32:new Float32Array(arc)};return crowdMainQueueMetricsCache;
+ crowdMainQueueMetricsCache={rearY,totalLength:CROWD_MAIN_PATH_LENGTH,handoffProgress:CROWD_HANDOFF_LOCAL_PROGRESS};return crowdMainQueueMetricsCache;
 }
 function crowdMainHandoffProgress(){return crowdMainQueueMetrics().handoffProgress}
 function crowdMainQueueCompression(){
@@ -952,13 +932,7 @@ function crowdRearPathPoint(progress,lane,phase,spread=.5,length=CROWD_REAR_PATH
  return {x:(flow-.5)*length,y:rearY};
 }
 function crowdMainQueuePoint(progress,lane,phase,spread=.5,length=CROWD_MAIN_PATH_LENGTH){
- let flow=Math.max(0,Math.min(1,progress)),metrics=crowdMainQueueMetrics();
- if(flow<=metrics.frontProgress)return crowdVisitorPoint(ENTRY,ENTRY,flow/Math.max(metrics.frontProgress,1e-9)*CROWD_QUEUE_FRONT_END,lane,phase,spread,length);
- if(flow>=metrics.rearProgress){let rear=(flow-metrics.rearProgress)/Math.max(1-metrics.rearProgress,1e-9);return crowdRearPathPoint(rear,lane,phase,spread,CROWD_REAR_PATH_LENGTH,metrics.rearY)}
- let target=(flow-metrics.frontProgress)/Math.max(metrics.rearProgress-metrics.frontProgress,1e-9),low=0,high=CROWD_QUEUE_ARC_SEGMENTS;
- while(high-low>1){let middle=(low+high)>>1;if(metrics.arcMap[middle]<target)low=middle;else high=middle}
- let span=metrics.arcMap[high]-metrics.arcMap[low],t=(low+(span>1e-9?(target-metrics.arcMap[low])/span:0))/CROWD_QUEUE_ARC_SEGMENTS;
- return crowdQueueConnectorPoint(t,lane,phase,spread,metrics.rearY);
+ return crowdVisitorPoint(ENTRY,ENTRY,progress,lane,phase,spread,length);
 }
 function crowdVisitorPoint(entry,direction,progress,lane,phase,spread,length,convergeAtFar=false){
  let offset=crowdPathPoint(direction,progress,lane,phase,spread,length,convergeAtFar);
@@ -995,7 +969,7 @@ function aggregateExitPopulation(){
 function drawSmallCrowdFlow(x,y,r,direction,count,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false){
  const identitySalt=0;
  ctx.fillStyle='#222';for(let i=0;i<count;i++){
-  let id=i+offset,p=crowdPerson(id,identitySalt),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset,identitySalt),lane=backgroundRoute?(p.u<.5?-1:1):(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):ordered&&S.meta.site==='main'?crowdMainQueuePoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id,identitySalt),flow=backgroundRoute?crowdFlowRaw(id,outward,time,false,crowdMainSpacing(),offset,identitySalt):crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset,identitySalt),lane=backgroundRoute?(p.u<.5?-1:1):(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):ordered&&S.meta.site==='main'?crowdMainQueuePoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-30&&py<innerHeight+30)person(px,py,crowdWalkerScale(flow,count)*(backgroundRoute ? 0.72 : 1),0,time*7+p.phase);
  }
 }
@@ -1005,7 +979,7 @@ function drawCrowdFlow(x,y,r,direction,population,outward=false,offset=0,length=
  crowdPointCount+=count;
  const identitySalt=0;
  for(let i=0;i<count;i++){
-  let id=i+offset,p=crowdPerson(id,identitySalt),flow=crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset,identitySalt),lane=backgroundRoute?(p.u<.5?-1:1):(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):ordered&&S.meta.site==='main'?crowdMainQueuePoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
+  let id=i+offset,p=crowdPerson(id,identitySalt),flow=backgroundRoute?crowdFlowRaw(id,outward,time,false,crowdMainSpacing(),offset,identitySalt):crowdFlowProgress(id,outward,time,ordered,crowdMainSpacing(),ordered?orderedOffset:offset,identitySalt),lane=backgroundRoute?(p.u<.5?-1:1):(id&1)?1:-1,point=exitRoute?crowdExitPoint(flow,lane,p.phase,p.v,length):backgroundRoute?crowdRearPathPoint(flow,lane,p.phase,p.v,length):ordered&&S.meta.site==='main'?crowdMainQueuePoint(flow,lane,p.phase,p.v,length):crowdPathPoint(direction,flow,lane,p.phase,p.v,length,convergeAtFar),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
   if(px>-30&&px<innerWidth+30&&py>-32&&py<innerHeight+32){let size=(.88+p.phase/6.28*.24)*(backgroundRoute?0.72:1-Math.max(0,Math.min(1,flow))*.38);drawCrowdSprite(px,py,size,p.phase)}
  }
 }
@@ -1018,7 +992,7 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length
  gl.uniform1f(u.u_radius,r);gl.uniform1f(u.u_time,time);gl.uniform1f(u.u_directionSign,outward?1:-1);gl.uniform1f(u.u_length,length);gl.uniform1f(u.u_size,Math.min(devicePixelRatio||1,2)*17.5);if(renderer.version===1){gl.uniform1f(u.u_seed,seed);gl.uniform1f(u.u_identitySalt,identitySalt);gl.bindBuffer(gl.ARRAY_BUFFER,renderer.indexBuffer);gl.enableVertexAttribArray(renderer.indexAttribute);gl.vertexAttribPointer(renderer.indexAttribute,1,gl.FLOAT,false,0,0)}else{gl.uniform1ui(u.u_seed,seed);gl.uniform1ui(u.u_identitySalt,identitySalt)}
  gl.uniform1f(u.u_convergeAtFar,convergeAtFar?1:0);
  let orderSpacing=crowdMainSpacing();gl.uniform1f(u.u_ordered,ordered?1:0);gl.uniform1f(u.u_orderSpacing,orderSpacing);gl.uniform1f(u.u_orderBase,orderSpacing*crowdMainGroupSize()*(1-spawnCredit)+(seed-orderedOffset)*orderSpacing);
- gl.uniform1f(u.u_backgroundRoute,backgroundRoute?1:0);gl.uniform1f(u.u_exitRoute,exitRoute?1:0);gl.uniform1f(u.u_queueRoute,queueRoute?1:0);gl.uniform1f(u.u_rearBaseY,queueMetrics.rearY);gl.uniform1f(u.u_queueFrontEnd,queueMetrics.frontProgress);gl.uniform1f(u.u_queueRearStart,queueMetrics.rearProgress);gl.uniform1f(u.u_queueHandoff,queueMetrics.handoffProgress);gl.uniform1fv(u.u_queueArcMap,queueMetrics.arcMapFloat32);
+ gl.uniform1f(u.u_backgroundRoute,backgroundRoute?1:0);gl.uniform1f(u.u_exitRoute,exitRoute?1:0);gl.uniform1f(u.u_queueRoute,queueRoute?1:0);gl.uniform1f(u.u_rearBaseY,queueMetrics.rearY);gl.uniform1f(u.u_queueHandoff,queueMetrics.handoffProgress);
  if(renderer.version===1)gl.drawArrays(gl.POINTS,0,count);else gl.drawArraysInstanced(gl.POINTS,0,1,count);
 }
 function drawWaitingCrowd(x,y,r){
@@ -1028,12 +1002,14 @@ function drawWaitingCrowd(x,y,r){
  if(crowdRenderer){let gl=crowdRenderer.gl;gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);gl.clear(gl.COLOR_BUFFER_BIT)}
  const flows=[],addFlow=(target,direction,population,outward=false,offset=0,length=3.55,convergeAtFar=false,ordered=false,backgroundRoute=false,orderedOffset=offset,exitRoute=false)=>{let count=Math.floor(Math.max(0,population));if(count>0)flows.push({cx:x+target.x*r,cy:y+target.y*r*GROUND_Y_SCALE,cr:r,direction,count,outward,offset,length,convergeAtFar,ordered,backgroundRoute,orderedOffset,exitRoute})};
  if(S.meta.site==='main'){
-  // One ordered identity stream crosses the back, curves around the far end,
-  // then approaches the entrance. Its leading identities hand off to physics.
+  // The entrance line is an ordered front-side queue whose leading identities
+  // hand off to physics. Passersby on the far walkway keep to that back route.
   let preview=foregroundQueueLayout(walkInQueue);foregroundQueueCount=preview.covered;
   crowdPointCount=foregroundQueueCount;
   let remainingQueue=Math.max(0,Math.floor(walkInQueue)-foregroundQueueCount);
   if(remainingQueue)addFlow({x:0,y:0},ENTRY,remainingQueue,false,foregroundQueueOffset+foregroundQueueCount,CROWD_MAIN_PATH_LENGTH,false,true,false,foregroundQueueOffset);
+  let rearWalkers=Math.min(Math.floor(walkInQueue*.3),Math.floor(settings.crowdLimit*.3));
+  if(rearWalkers)addFlow({x:0,y:0},ENTRY,rearWalkers,false,7319,CROWD_REAR_PATH_LENGTH,false,false,true);
  }else addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,left,false,0,3.55);
  if(right)addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,right,false,12011);
  if(helicopter){let sideA=Math.ceil(helicopter*.5),sideB=helicopter-sideA;addFlow({x:ENTRY.x*.88,y:ENTRY.y*.88},ENTRY,sideA,false,24013);addFlow({x:ENTRY_RIGHT.x*.88,y:ENTRY_RIGHT.y*.88},ENTRY_RIGHT,sideB,false,30017)}
