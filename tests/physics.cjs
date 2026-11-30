@@ -47,7 +47,7 @@ const assert=require('node:assert/strict');
  assert.equal(await page.evaluate(()=>doorBladeCount()),4,'the opening door has four straight physical leaves');
  const riderVisibility=await page.evaluate(()=>{
   paused=true;S.blade=0;angle=0;people=[];draw();
-  const {x,y,r}=geo(),px=x+.52*r,py=y+.02*r*GROUND_Y_SCALE,box={x:Math.floor(px-11),y:Math.floor(py-24),w:23,h:34},ctx=canvas.getContext('2d');
+  const {x,y,r}=geo(),px=x+.52*r,py=y+.02*r*GROUND_Y_SCALE,box={x:Math.floor(px-11),y:Math.floor(py-24),w:23,h:34},ctx=actorCanvas.getContext('2d');
   const before=ctx.getImageData(box.x,box.y,box.w,box.h).data;
   people=[{state:'inside',x:.52,y:.02,weight:1,phase:0,turn:0,collisions:1,special:'',species:'',bodyRadius:PERSON_RADIUS,doorBlade:0,doorLocalX:.52,doorLocalY:.02}];draw();
   const after=ctx.getImageData(box.x,box.y,box.w,box.h).data;let changed=0;

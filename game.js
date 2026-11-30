@@ -1,6 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const canvas = $('#scene'), ctx = canvas.getContext('2d');
+const canvas = $('#scene'), sceneCtx = canvas.getContext('2d'),actorCanvas=$('#actorsScene'),actorCtx=actorCanvas.getContext('2d'),crowdDetailCanvas=$('#crowdDetail'),crowdDetailCtx=crowdDetailCanvas.getContext('2d');let ctx=sceneCtx;
 const crowdCanvas=$('#crowdScene');let crowdRenderer=null,crowdPointCount=0;
 const KEY = 'rounddoor-v2', HUMANITY = 8200000000, BASE_ADMISSION_FARE=3;
 const GROUND_Y_SCALE=.85;
@@ -355,7 +355,7 @@ function buyCheapest(){
  let candidates=upgrades.filter(u=>upgradeUnlocked(u.id)&&!upgradeMaxed(u.id)&&u.id!=='rebirth'&&u.id!=='research'&&!(u.id==='promotion'&&S.promotion>=routePromotionLevel())&&!(S.meta.adminSkips||[]).includes(u.id)).map(u=>({u,c:price(u)})).filter(v=>S.money>=v.c).sort((a,b)=>a.c-b.c);
  if(candidates.length){buy(candidates[0].u.id);say('行政团队：已购买 '+candidates[0].u.name)}else say('行政团队：目前没有可购买的升级');
 }
-function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;crowdCanvas.width=innerWidth*d;crowdCanvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);if(crowdRenderer){crowdRenderer.gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);crowdRenderer.gl.useProgram(crowdRenderer.program)}}
+function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;actorCanvas.width=innerWidth*d;actorCanvas.height=innerHeight*d;crowdDetailCanvas.width=innerWidth*d;crowdDetailCanvas.height=innerHeight*d;crowdCanvas.width=innerWidth*d;crowdCanvas.height=innerHeight*d;sceneCtx.setTransform(d,0,0,d,0,0);actorCtx.setTransform(d,0,0,d,0,0);crowdDetailCtx.setTransform(d,0,0,d,0,0);ctx=sceneCtx;if(crowdRenderer){crowdRenderer.gl.viewport(0,0,crowdCanvas.width,crowdCanvas.height);crowdRenderer.gl.useProgram(crowdRenderer.program)}}
 addEventListener('resize',resize); resize();
 function baseGeo(){
  let w=innerWidth,h=innerHeight,cap=12+(perk('expansionPermit')?4:0),r=Math.min(w*.144,h*.256,280)*(1+Math.min(S.door,cap)*.04);
@@ -995,7 +995,8 @@ function drawGpuCrowdFlow(x,y,r,direction,population,outward=false,seed=0,length
  gl.uniform1f(u.u_backgroundRoute,backgroundRoute?1:0);gl.uniform1f(u.u_exitRoute,exitRoute?1:0);gl.uniform1f(u.u_queueRoute,queueRoute?1:0);gl.uniform1f(u.u_rearBaseY,queueMetrics.rearY);gl.uniform1f(u.u_queueHandoff,queueMetrics.handoffProgress);
  if(renderer.version===1)gl.drawArrays(gl.POINTS,0,count);else gl.drawArraysInstanced(gl.POINTS,0,1,count);
 }
-function drawWaitingCrowd(x,y,r){
+function drawWaitingCrowd(x,y,r){let previous=ctx;ctx=crowdDetailCtx;try{drawWaitingCrowdLayer(x,y,r)}finally{ctx=previous}}
+function drawWaitingCrowdLayer(x,y,r){
  crowdPointCount=0;foregroundQueueCount=0;foregroundQueueOffset=crowdQueueOffset;
  let seaside=S.meta.site==='seaside',airport=S.meta.site==='airport',sources=arrivalSources.filter(source=>source&&source.remaining>0&&Number.isFinite(source.x)&&Number.isFinite(source.y)),sourceWaiting=sources.reduce((total,source)=>total+source.remaining,0),walkInQueue=Math.max(0,queue-sourceWaiting),left=airport?walkInQueue*.25:seaside?walkInQueue*.5:walkInQueue,right=airport?walkInQueue*.25:seaside?walkInQueue*.5:0,helicopter=airport?walkInQueue*.5:0;
  let drawFlow=crowdRenderer?drawGpuCrowdFlow:drawCrowdFlow;
@@ -1029,17 +1030,15 @@ function drawWaitingCrowd(x,y,r){
  }
 }
 
-function drawQueuePreviewLayer(x,y,r,frontSide){
+function drawQueuePreviewLayer(x,y,r){
  let walkers=[];
  for(let {id,member,weight,special,species} of foregroundQueueLayout(foregroundQueueCount).entries){
   let flow=crowdFlowProgress(id,false,time,true,crowdMainSpacing(),foregroundQueueOffset),lane=(id&1)?1:-1,point=crowdMainQueuePoint(flow,lane,member.phase,member.v,CROWD_MAIN_PATH_LENGTH),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
-  if((point.y>=0)!==frontSide)continue;
   if(px>-45&&px<innerWidth+45&&py>-45&&py<innerHeight+45){let visitor={state:'approach',queuePreview:true,crowdQueueId:id,weight,phase:member.phase,special,species,x:point.x,y:point.y,pathProgress:flow,pathLength:crowdMainQueueMetrics().totalLength,approachSpeed:crowdMainQueueApproachSpeed(),deadline:0,suitcase:false},scale=approachGuestScale(visitor,r);walkers.push({px,py,scale,walk:time*7+member.phase,visitor,id})}
  }
  walkers.sort((a,b)=>a.py-b.py||a.id-b.id);for(let p of walkers)drawApproachGuest(p.visitor,p.px,p.py,p.scale,p.walk);
 }
-function drawRearQueuePreview(x,y,r){if(S.meta.site==='main')drawQueuePreviewLayer(x,y,r,false)}
-function drawForegroundQueue(x,y,r){if(S.meta.site==='main')drawQueuePreviewLayer(x,y,r,true)}
+function drawMainQueuePreview(x,y,r){if(S.meta.site==='main')drawQueuePreviewLayer(x,y,r)}
 
 function smoothstep01(value){let t=Math.max(0,Math.min(1,value));return t*t*(3-2*t)}
 function seasideWaveSample(x,seconds,width,height){
@@ -1081,8 +1080,8 @@ function drawSeasideTide(width,height){
 }
 
 function draw(){
- let {w,h,x,y,r}=geo(), stage=buildingStage(),detail=buildingStages.indexOf(stage),slope=WALKWAY_SLOPE;
- ctx.clearRect(0,0,w,h);
+ ctx=sceneCtx;let {w,h,x,y,r}=geo(), stage=buildingStage(),detail=buildingStages.indexOf(stage),slope=WALKWAY_SLOPE;
+ ctx.clearRect(0,0,w,h);actorCtx.clearRect(0,0,w,h);crowdDetailCtx.clearRect(0,0,w,h);
  let jolt=groundShake*3;ctx.save();ctx.translate(Math.sin(time*93)*jolt,Math.cos(time*81)*jolt*.35);
  // Each branch has its own quiet monochrome environment.
  if(S.meta.site==='seaside'){
@@ -1109,7 +1108,6 @@ function draw(){
  if(S.meta.site==='main'&&stage.level>=4){drawSubwayEntrance(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawSubwayEntrance(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  else if(S.meta.site==='airport'&&detail>=2){drawStation(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawStation(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  ellipse(x+5,y+13,r*1.02,r*.64,'#eee');ellipse(x,y,r,r*GROUND_Y_SCALE,'#fff');
- drawRearQueuePreview(x,y,r);
  // Keep visitors on the floor above the white disc and sort them by depth.
  const approachVisitors=[];
  for(let p of people)if(p.state==='approach'){
@@ -1118,14 +1116,11 @@ function draw(){
   approachVisitors.push({p,px,py});
  }
  approachVisitors.sort((a,b)=>a.p.y-b.p.y);
- for(let visitor of approachVisitors)if(visitor.p.y<0){let p=visitor.p,px=visitor.px,py=visitor.py;drawApproachGuest(p,px,py,approachGuestScale(p,r),guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
  arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
  const insideVisitors=people.filter(p=>p.state==='inside').sort((a,b)=>a.y-b.y);
- // Keep the passenger tag behind riders while allowing the blades to occlude
- // the far-side layer along with the tag.
+ // Keep the passenger count legible behind the shared passenger layer.
  let insideCount=insideVisitors.length;
  if(insideCount){let lx=x-r*.76,ly=y-r*.67,label=doorCounterLabel(insideCount);ctx.font='12px system-ui';let labelWidth=ctx.measureText(label).width;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-5,ly-14,labelWidth+25,24,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ellipse(lx+4,ly-3,2.2,2.2,'#111');line(lx+4,ly-.5,lx+4,ly+5,1.4);line(lx+4,ly+1,lx+1,ly+4,1);line(lx+4,ly+1,lx+7,ly+4,1);line(lx+4,ly+5,lx+2,ly+8,1);line(lx+4,ly+5,lx+6,ly+8,1);ctx.fillText(label,lx+13,ly+4)}
- for(let p of insideVisitors)if(p.y<0){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
  // Door leaves rise above the ground plane and rotate with the axle.
  let bladeCount=doorBladeCount(),height=Math.max(15,r*.13);
  for(let i=0;i<bladeCount;i++){
@@ -1136,15 +1131,17 @@ function draw(){
   ctx.closePath();ctx.fillStyle='#333';ctx.shadowColor='#0004';ctx.shadowBlur=4;ctx.shadowOffsetY=3;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
   ctx.beginPath();projected.forEach((q,j)=>{if(j===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)});ctx.closePath();ctx.fillStyle='#111';ctx.strokeStyle='#080808';ctx.lineWidth=1.4;ctx.fill();ctx.stroke();ctx.restore();
  }
- // The near wall is part of the doorway's depth. Draw it before passengers so
- // a visitor being carried by a blade does not disappear behind the wall.
+ // Put the near wall below the shared passenger layer: front and back guests
+ // stay together above the rotor instead of being split by side of the door.
  arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
- // Back-side arrivals stay behind the rotor, while the foreground queue and
- // its live visitors pass in front of the blades before entering the doorway.
- for(let visitor of approachVisitors)if(visitor.p.y>=0){let p=visitor.p,px=visitor.px,py=visitor.py;drawApproachGuest(p,px,py,approachGuestScale(p,r),guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
- // Near-side riders render in front of the front wall and rotor.
- for(let p of insideVisitors)if(p.y>=0){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
- drawForegroundQueue(x,y,r);
+ // Front and back visitors, queue previews and riders share one render pass
+ // above the rotating leaves, with each group depth-sorted within that plane.
+ let sceneContext=ctx;ctx=actorCtx;
+ try{
+  for(let visitor of approachVisitors){let p=visitor.p,px=visitor.px,py=visitor.py;drawApproachGuest(p,px,py,approachGuestScale(p,r),guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
+  for(let p of insideVisitors){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
+  drawMainQueuePreview(x,y,r);
+ }finally{ctx=sceneContext}
  for(let load of deliveryLoads)drawDeliveryLoad(x+load.x*r,y+load.y*r*GROUND_Y_SCALE,Math.max(1,r/100),load.rot);
  let crankActive=drag!==null||space||controllerHold||manualPending>0;
  let mouseDrawing=drag!==null&&sinceDragMove<=.2,crankAngle=mouseDrawing?drag:angle;
