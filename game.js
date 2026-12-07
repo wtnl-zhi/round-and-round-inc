@@ -615,6 +615,10 @@ function person(x,y,z=1,tilt=0,walk=0,special='',suitcase=false,species=''){
 // At the official 1920×1080 gameplay scale, regular guests are roughly 25–30px
 // tall against a 560px rotor. Keep physical guests close to that world ratio.
 function guestScale(p,r,multiplier=1){let riding=Number.isInteger(p.doorBlade)&&p.special!=='giant',size=p.special==='giant'?1.7:riding?1.12:1,depth=1+Math.max(-.12,Math.min(.12,(p.y||0)*.12));return 1.15*settings.zoom*size*depth*multiplier}
+function departingGuestScale(p,r){
+ const perspective=p.state==='exit'?1-.58*smoothstep01((p.exitProgress||0)/.55):1;
+ return guestScale(p,r,perspective*(p.state==='flying'&&p.flewFromBlade?1.12:1));
+}
 function approachGuestScale(p,r){let progress=Math.max(0,Math.min(1,Number(p.pathProgress)||0)),streamScale=Number.isFinite(p.approachSpeed)? .42+.58*(1-progress):1;return guestScale(p,r)*streamScale}
 function guestGroupMemberCount(weight){return Math.min(5,Math.max(1,Math.ceil(Math.log2(Math.max(1,Number(weight)||1)+1))))}
 // These companion silhouettes move with one representative body; its larger
@@ -663,9 +667,9 @@ function wallSegment(x1,y1,x2,y2,height,detail=0){
   }
  }
 }
-function arcWall(x,y,r,start,end,height){
- ctx.beginPath();for(let i=0;i<=30;i++){let a=start+(end-start)*i/30,px=x+Math.cos(a)*r,py=y+Math.sin(a)*r*GROUND_Y_SCALE;if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)}
- for(let i=30;i>=0;i--){let a=start+(end-start)*i/30;ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r*GROUND_Y_SCALE+height)}
+function arcWall(x,y,r,start,end,height,points=sampleDoorArc(x,y,r,start,end)){
+ ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+ for(let i=points.length-1;i>=0;i--)ctx.lineTo(points[i].x,points[i].y+height);
  ctx.closePath();ctx.fillStyle='#e7e7e7';ctx.shadowColor='#0004';ctx.shadowBlur=8;ctx.shadowOffsetY=5;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.strokeStyle='#222';ctx.lineWidth=1.3;ctx.stroke();
  ctx.beginPath();ctx.ellipse(x,y,r,r*GROUND_Y_SCALE,0,start,end);ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.stroke();
 }
@@ -1030,15 +1034,14 @@ function drawWaitingCrowdLayer(x,y,r){
  }
 }
 
-function drawQueuePreviewLayer(x,y,r){
+function queuePreviewWalkers(x,y,r){
  let walkers=[];
  for(let {id,member,weight,special,species} of foregroundQueueLayout(foregroundQueueCount).entries){
   let flow=crowdFlowProgress(id,false,time,true,crowdMainSpacing(),foregroundQueueOffset),lane=(id&1)?1:-1,point=crowdMainQueuePoint(flow,lane,member.phase,member.v,CROWD_MAIN_PATH_LENGTH),px=x+r*point.x,py=y+r*GROUND_Y_SCALE*point.y;
-  if(px>-45&&px<innerWidth+45&&py>-45&&py<innerHeight+45){let visitor={state:'approach',queuePreview:true,crowdQueueId:id,weight,phase:member.phase,special,species,x:point.x,y:point.y,pathProgress:flow,pathLength:crowdMainQueueMetrics().totalLength,approachSpeed:crowdMainQueueApproachSpeed(),deadline:0,suitcase:false},scale=approachGuestScale(visitor,r);walkers.push({px,py,scale,walk:time*7+member.phase,visitor,id})}
+  if(px>-45&&px<innerWidth+45&&py>-45&&py<innerHeight+45){let visitor={state:'approach',queuePreview:true,crowdQueueId:id,weight,phase:member.phase,special,species,x:point.x,y:point.y,pathProgress:flow,pathLength:crowdMainQueueMetrics().totalLength,approachSpeed:crowdMainQueueApproachSpeed(),deadline:0,suitcase:false},scale=approachGuestScale(visitor,r);walkers.push({p:visitor,px,py,footY:py,scale,walk:time*7+member.phase})}
  }
- walkers.sort((a,b)=>a.py-b.py||a.id-b.id);for(let p of walkers)drawApproachGuest(p.visitor,p.px,p.py,p.scale,p.walk);
+ return walkers;
 }
-function drawMainQueuePreview(x,y,r){if(S.meta.site==='main')drawQueuePreviewLayer(x,y,r)}
 
 function smoothstep01(value){let t=Math.max(0,Math.min(1,value));return t*t*(3-2*t)}
 function seasideWaveSample(x,seconds,width,height){
@@ -1079,10 +1082,92 @@ function drawSeasideTide(width,height){
  ctx.strokeStyle='#cfcfcf';ctx.lineWidth=1.2;strokeProfile(0,0);
 }
 
+// Extruded strips match the visible blade sides and the circular door walls.
+// Bin them by screen X once per frame; most walkers never need a clip.
+function doorOcclusion(w,h){
+ const span=48,bins=new Map();
+ return {w,h,span,bins,add(points,height,blade=-1){
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys)+height;
+  if(maxX<=minX||maxY<=minY)return;
+  const face={points,height,minX,maxX,minY,maxY,blade};
+  for(let i=Math.floor(minX/span);i<=Math.floor(maxX/span);i++){
+   if(!bins.has(i))bins.set(i,[]);
+   bins.get(i).push(face);
+  }
+ }};
+}
+function sampleDoorArc(x,y,r,start,end){
+ return Array.from({length:31},(_,i)=>{const a=start+(end-start)*i/30;return {x:x+Math.cos(a)*r,y:y+Math.sin(a)*r*GROUND_Y_SCALE}});
+}
+function addDoorArcOcclusion(depth,points,height){
+ for(let i=1;i<points.length;i++)depth.add([points[i-1],points[i]],height);
+}
+function frontDoorFace(points,minY){
+ const front=[];
+ for(let i=0;i<points.length;i++){
+  const a=points[i],b=points[(i+1)%points.length],above=a.y>=minY,nextAbove=b.y>=minY;
+  if(above)front.push(a);
+  if(above!==nextAbove){const t=(minY-a.y)/(b.y-a.y);front.push({x:a.x+(b.x-a.x)*t,y:minY})}
+ }
+ return front;
+}
+function clipDoorVisitor({p,px,py,footY,scale},depth){
+ const tilted=p.state==='flying',group=guestGroupMemberCount(p.weight)>1;
+ const halfWidth=(tilted||group||p.special?30:10)*scale,headroom=(tilted||group?38:30)*scale;
+ const left=px-halfWidth,right=px+halfWidth,top=py-headroom,bottom=py+(tilted?30:8)*scale;
+ const first=Math.floor(left/depth.span),last=Math.floor(right/depth.span);
+ let clipped=false;
+ for(let ix=first;ix<=last;ix++)for(const face of depth.bins.get(ix)||[]){
+  const {points,height,minX,maxX,minY,maxY,blade}=face;
+  if(ix!==Math.max(first,Math.floor(minX/depth.span))||maxX<=left||minX>=right||minY>=bottom||maxY<=Math.max(top,footY+.5))continue;
+  // A carried visitor on the camera-facing side is in front of their own
+  // blade, even if their shoes overlap its thick projected side.
+  if(blade>=0&&blade===p.doorBlade){
+   const [a,b,c,d]=points,ax=(a.x+d.x)/2,ay=(a.y+d.y)/2,bx=(b.x+c.x)/2,by=(b.y+c.y)/2,dx=bx-ax,dy=by-ay;
+   const t=Math.max(0,Math.min(1,((px-ax)*dx+(footY-ay)*dy)/(dx*dx+dy*dy||1)));
+   if(footY>=ay+t*dy)continue;
+  }
+  // A panel's bottom edge is its screen-space ground depth. Only the
+  // portions closer than this visitor's feet can cover the silhouette.
+  const path=frontDoorFace(points,footY+.5-height);
+  if(path.length<2)continue;
+  if(!clipped){ctx.save();clipped=true}
+  ctx.beginPath();ctx.rect(-16,-16,depth.w+32,depth.h+32);
+  // Each strip is convex (or a wall line). Its swept outline along +Y is
+  // the convex hull of the projected footprint and its bottom edge.
+  const bottomPoints=path.map(q=>({x:q.x,y:q.y+height}));
+  const hull=doorFaceHull(path.concat(bottomPoints));
+  hull.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));
+  ctx.closePath();ctx.clip('evenodd');
+ }
+ return clipped;
+}
+function doorFaceHull(points){
+ points.sort((a,b)=>a.x-b.x||a.y-b.y);
+ const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ const half=values=>{const result=[];for(const q of values){while(result.length>=2&&cross(result[result.length-2],result[result.length-1],q)<=0)result.pop();result.push(q)}return result.slice(0,-1)};
+ return half(points).concat(half(points.reverse()));
+}
+function drawDoorVisitors(visitors,depth,joltX,joltY){
+ const previous=ctx;ctx=actorCtx;ctx.save();ctx.translate(joltX,joltY);
+ try{
+  visitors.sort((a,b)=>a.footY-b.footY);
+  for(const visitor of visitors){
+   const {p,px,py,scale,walk}=visitor;
+   const clipped=clipDoorVisitor(visitor,depth);
+   try{
+    if(p.state==='approach')drawApproachGuest(p,px,py,scale,walk);
+    else drawGuest(p,px,py,scale,p.rot||0,walk);
+   }finally{if(clipped)ctx.restore()}
+   drawPassengerDeadline(px,py,p);
+   if(p.heliTime>0)drawHelicopter(px,py-24,.7);
+  }
+ }finally{ctx.restore();ctx=previous}
+}
 function draw(){
  ctx=sceneCtx;let {w,h,x,y,r}=geo(), stage=buildingStage(),detail=buildingStages.indexOf(stage),slope=WALKWAY_SLOPE;
  ctx.clearRect(0,0,w,h);actorCtx.clearRect(0,0,w,h);crowdDetailCtx.clearRect(0,0,w,h);
- let jolt=groundShake*3;ctx.save();ctx.translate(Math.sin(time*93)*jolt,Math.cos(time*81)*jolt*.35);
+ let jolt=groundShake*3,joltX=Math.sin(time*93)*jolt,joltY=Math.cos(time*81)*jolt*.35;ctx.save();ctx.translate(joltX,joltY);
  // Each branch has its own quiet monochrome environment.
  if(S.meta.site==='seaside'){
   drawSeasideTide(w,h);
@@ -1108,40 +1193,38 @@ function draw(){
  if(S.meta.site==='main'&&stage.level>=4){drawSubwayEntrance(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawSubwayEntrance(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  else if(S.meta.site==='airport'&&detail>=2){drawStation(x-r*1.65,y+r*.37,Math.min(1.05,r/170));drawStation(x+r*1.5,y+r*.8,Math.min(1.05,r/170))}
  ellipse(x+5,y+13,r*1.02,r*.64,'#eee');ellipse(x,y,r,r*GROUND_Y_SCALE,'#fff');
- // Keep visitors on the floor above the white disc and sort them by depth.
- const approachVisitors=[];
- for(let p of people)if(p.state==='approach'){
-  let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);
+ const depth=doorOcclusion(w,h),arcHeight=Math.max(12,r*.16),visitors=S.meta.site==='main'?queuePreviewWalkers(x,y,r):[];
+ let insideCount=0;
+ for(const p of people){
+  if(p.state==='inside')insideCount++;
+  if(p.state!=='approach'&&p.state!=='inside'&&p.state!=='exit'&&p.state!=='flying')continue;
+  let px=x+p.x*r,footY=y+p.y*r*GROUND_Y_SCALE,py=footY-guestLift(p,r);
   if(px<-64||px>w+64||py<-72||py>h+72)continue;
-  approachVisitors.push({p,px,py});
+  const scale=p.state==='approach'?approachGuestScale(p,r):p.state==='inside'?guestScale(p,r):departingGuestScale(p,r);
+  visitors.push({p,px,py,footY,scale,walk:guestWalkPhase(p)});
  }
- approachVisitors.sort((a,b)=>a.p.y-b.p.y);
- arcWall(x,y,r,Math.PI*.83,Math.PI*1.5,Math.max(12,r*.16));
- const insideVisitors=people.filter(p=>p.state==='inside').sort((a,b)=>a.y-b.y);
+ const farArc=[Math.PI*.83,Math.PI*1.5],nearArc=[Math.PI*1.83,Math.PI*2.5];
+ const farArcPoints=sampleDoorArc(x,y,r,...farArc);
+ arcWall(x,y,r,...farArc,arcHeight,farArcPoints);
+ addDoorArcOcclusion(depth,farArcPoints,arcHeight);
  // Keep the passenger count legible behind the shared passenger layer.
- let insideCount=insideVisitors.length;
  if(insideCount){let lx=x-r*.76,ly=y-r*.67,label=doorCounterLabel(insideCount);ctx.font='12px system-ui';let labelWidth=ctx.measureText(label).width;ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=1.3;ctx.beginPath();ctx.roundRect(lx-5,ly-14,labelWidth+25,24,5);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ellipse(lx+4,ly-3,2.2,2.2,'#111');line(lx+4,ly-.5,lx+4,ly+5,1.4);line(lx+4,ly+1,lx+1,ly+4,1);line(lx+4,ly+1,lx+7,ly+4,1);line(lx+4,ly+5,lx+2,ly+8,1);line(lx+4,ly+5,lx+6,ly+8,1);ctx.fillText(label,lx+13,ly+4)}
  // Door leaves rise above the ground plane and rotate with the axle.
  let bladeCount=doorBladeCount(),height=Math.max(15,r*.13);
  for(let i=0;i<bladeCount;i++){
   let a=angle+i*Math.PI*2/bladeCount,points=bladeOutline(bladePoints(),a),c=Math.cos(a),s=Math.sin(a);
   let projected=points.map(q=>({x:x+(q.x*c-q.y*s)*r,y:y+(q.x*s+q.y*c)*r*GROUND_Y_SCALE}));
+  const widest=projected.length/2;
+  for(let j=1;j<widest;j++)depth.add([projected[j-1],projected[j],projected[projected.length-1-j],projected[projected.length-j]],height,i);
   ctx.save();ctx.beginPath();projected.forEach((q,j)=>{if(j===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)});
   for(let j=projected.length-1;j>=0;j--)ctx.lineTo(projected[j].x,projected[j].y+height);
   ctx.closePath();ctx.fillStyle='#333';ctx.shadowColor='#0004';ctx.shadowBlur=4;ctx.shadowOffsetY=3;ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
   ctx.beginPath();projected.forEach((q,j)=>{if(j===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)});ctx.closePath();ctx.fillStyle='#111';ctx.strokeStyle='#080808';ctx.lineWidth=1.4;ctx.fill();ctx.stroke();ctx.restore();
  }
- // Put the near wall below the shared passenger layer: front and back guests
- // stay together above the rotor instead of being split by side of the door.
- arcWall(x,y,r,Math.PI*1.83,Math.PI*2.5,Math.max(12,r*.16));
- // Front and back visitors, queue previews and riders share one render pass
- // above the rotating leaves, with each group depth-sorted within that plane.
- let sceneContext=ctx;ctx=actorCtx;
- try{
-  for(let visitor of approachVisitors){let p=visitor.p,px=visitor.px,py=visitor.py;drawApproachGuest(p,px,py,approachGuestScale(p,r),guestWalkPhase(p));drawPassengerDeadline(px,py,p);if(p.heliTime>0)drawHelicopter(px,py-24,.7)}
-  for(let p of insideVisitors){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r),0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
-  drawMainQueuePreview(x,y,r);
- }finally{ctx=sceneContext}
+ const nearArcPoints=sampleDoorArc(x,y,r,...nearArc);
+ arcWall(x,y,r,...nearArc,arcHeight,nearArcPoints);
+ addDoorArcOcclusion(depth,nearArcPoints,arcHeight);
+ drawDoorVisitors(visitors,depth,joltX,joltY);
  for(let load of deliveryLoads)drawDeliveryLoad(x+load.x*r,y+load.y*r*GROUND_Y_SCALE,Math.max(1,r/100),load.rot);
  let crankActive=drag!==null||space||controllerHold||manualPending>0;
  let mouseDrawing=drag!==null&&sinceDragMove<=.2,crankAngle=mouseDrawing?drag:angle;
@@ -1178,8 +1261,6 @@ function draw(){
    ellipse(-length/2+12,12,4,4,'#111');ellipse(length/2-12,12,4,4,'#111');
   }ctx.restore();
  }
- const departingVisitors=people.filter(p=>p.state==='exit'||p.state==='flying').sort((a,b)=>a.y-b.y);
- for(let p of departingVisitors){let px=x+p.x*r,py=y+p.y*r*GROUND_Y_SCALE-guestLift(p,r);drawGuest(p,px,py,guestScale(p,r,.42),p.rot||0,guestWalkPhase(p));drawPassengerDeadline(px,py,p)}
  for(let bag of flyingSuitcases)drawSuitcase(x+bag.x*r,y+bag.y*r*GROUND_Y_SCALE,Math.max(.7,r/220),bag.rot);
  for(let b of balloons){let bx=w*b.x,by=h*b.y-b.t*12;line(bx,by+12,bx,by+26,1,'#555');ellipse(bx,by,10,13,'#fff','#111',2);ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('★',bx,by+3);ctx.textAlign='start'}if(perk('adDrone'))drawAdDrone(w*dronePos.x,h*dronePos.y);
  if(crankActive||!S.meta.controlHintSeen){
@@ -1294,6 +1375,7 @@ function spawnVisitor(){
 }
 function startFlying(p,omega){
  playFlingSfx(p.weight);
+ p.flewFromBlade=Number.isInteger(p.doorBlade)&&p.special!=='giant';
  p.state='flying';p.flight=0;p.rot=0;delete p.doorBlade;delete p.doorLocalX;delete p.doorLocalY;delete p.exitReady;
  let rad=Math.hypot(p.x,p.y)||1;
  let entry=guestEntry(p);p.vx=-p.y/rad*(1.1+omega*.12)+entry.x*.4;p.vy=p.x/rad*(1.1+omega*.12)+entry.y*.4;
